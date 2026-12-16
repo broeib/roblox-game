@@ -1,0 +1,15 @@
+# Roblox Studio
+*.rbxl.lock
+*.rbxlx.lock
+*.rbxl.bak
+*.rbxlx.bak
+
+# Rojo / tooling
+sourcemap.json
+/build/
+*.rbxm.lock
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
