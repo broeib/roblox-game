@@ -254,6 +254,30 @@ gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 gui.DisplayOrder = 5 -- above the touch thumbstick zone so buttons always get the tap
 gui.Parent = playerGui
 
+local profileNotice = Instance.new("TextLabel")
+profileNotice.Name = "ProfileNotice"
+profileNotice.AnchorPoint = Vector2.new(0.5, 1)
+profileNotice.Position = UDim2.new(0.5, 0, 1, -24)
+profileNotice.Size = UDim2.fromOffset(620, 64)
+profileNotice.BackgroundColor3 = DARK
+profileNotice.BackgroundTransparency = 0.08
+profileNotice.Font = FONT
+profileNotice.TextColor3 = Color3.fromRGB(255, 228, 170)
+profileNotice.TextScaled = true
+profileNotice.TextWrapped = true
+profileNotice.Visible = false
+profileNotice.ZIndex = 60
+profileNotice.Parent = gui
+corner(profileNotice, 16)
+stroke(profileNotice, Color3.fromRGB(255, 180, 80), 3)
+local function showProfileNotice()
+	local text = player:GetAttribute("ProfileNotice")
+	profileNotice.Text = if type(text) == "string" then text else ""
+	profileNotice.Visible = profileNotice.Text ~= ""
+end
+showProfileNotice()
+player:GetAttributeChangedSignal("ProfileNotice"):Connect(showProfileNotice)
+
 -- unscaled layer for particles that fly between absolute screen points
 local fxGui = Instance.new("ScreenGui")
 fxGui.Name = "MochiHudFx"
@@ -572,6 +596,7 @@ tabsList.Parent = tabsRow
 
 local selectedEgg = 1
 local seenUnlock: { [number]: boolean } = { [1] = true }
+local forceOdds = false
 type Tab = { button: TextButton, egg: GuiObject, lock: TextLabel, sel: UIStroke, dot: Frame }
 local tabs: { Tab } = {}
 local refresh: () -> () = function() end
@@ -622,6 +647,7 @@ for i, e in GameConfig.Eggs do
 	b.Activated:Connect(function()
 		selectedEgg = i
 		seenUnlock[i] = true
+		forceOdds = true
 		sfx("Coin", 1.4)
 		refresh()
 	end)
@@ -632,14 +658,13 @@ eggBtn.LayoutOrder = 2
 local eggTitle = (eggBtn :: any).Title :: TextLabel
 eggTitle.Size = UDim2.new(1, -16, 0.5, 0)
 local eggPrice = label(eggBtn, { Name = "Price", Text = "$50", Size = UDim2.new(1, -16, 0.36, 0), Position = UDim2.new(0, 8, 0.56, 0), TextColor3 = GOLD })
--- odds badge sits on the buy button's corner so the three egg tabs get full-size touch targets
-local oddsBtn = button(eggBtn, "Odds", "%", BLUE, UDim2.fromOffset(44, 44))
-oddsBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-oddsBtn.Position = UDim2.fromOffset(4, 4)
-oddsBtn.ZIndex = 5;
-(oddsBtn:FindFirstChildOfClass("UICorner") :: UICorner).CornerRadius = UDim.new(0.5, 0)
-eggTitle.Position = UDim2.fromOffset(26, 6)
-eggTitle.Size = UDim2.new(1, -34, 0.5, 0)
+-- The word ODDS stays on the buy button. A bare % mark is not the disclosure.
+local oddsBtn = button(eggBtn, "Odds", "ODDS", BLUE, UDim2.fromOffset(70, 28))
+oddsBtn.AnchorPoint = Vector2.new(1, 0)
+oddsBtn.Position = UDim2.new(1, -6, 0, 6)
+oddsBtn.ZIndex = 5
+eggTitle.Position = UDim2.fromOffset(8, 4)
+eggTitle.Size = UDim2.new(1, -86, 0.48, 0)
 
 local rebirthBtn = button(right, "Rebirth", "REBIRTH", Color3.fromRGB(130, 220, 120), UDim2.fromOffset(246, 80))
 rebirthBtn.LayoutOrder = 3
@@ -669,9 +694,9 @@ oddsPanel.Position = UDim2.new(1, -250, 0.44, 0)
 oddsPanel.Size = UDim2.fromOffset(270, 300)
 oddsPanel.BackgroundColor3 = DARK
 oddsPanel.BackgroundTransparency = 0.08
-oddsPanel.Visible = false
 corner(oddsPanel, 16)
 stroke(oddsPanel, BLUE, 3)
+oddsPanel.Visible = true
 oddsPanel.Parent = gui
 local oddsHeader = label(oddsPanel, { Name = "Header", Text = "Frog Egg Odds", Size = UDim2.new(1, -20, 0, 34), Position = UDim2.fromOffset(10, 8) })
 local oddsRows = {}
@@ -696,47 +721,153 @@ for i, mu in GameConfig.Mutations do
 	})
 end
 local oddsLuck = label(oddsPanel, { Text = "", Size = UDim2.new(1, -24, 0, 26), Position = UDim2.fromOffset(12, 266), TextColor3 = GREEN })
-local function fmtPct(p: number): string
-	if p < 1 then
-		return string.format("%.1f%%", p)
+local detailScroll = Instance.new("ScrollingFrame")
+detailScroll.Name = "Detail"
+detailScroll.Position = UDim2.fromOffset(8, 44)
+detailScroll.Size = UDim2.new(1, -16, 1, -52)
+detailScroll.BackgroundTransparency = 1
+detailScroll.BorderSizePixel = 0
+detailScroll.ScrollBarThickness = 6
+detailScroll.Visible = false
+detailScroll.CanvasSize = UDim2.fromOffset(0, 0)
+detailScroll.Parent = oddsPanel
+local detailLayout = Instance.new("UIListLayout")
+detailLayout.Padding = UDim.new(0, 2)
+detailLayout.Parent = detailScroll
+local ruleLabel = label(oddsPanel, {
+	Name = "Rule",
+	Text = "",
+	Size = UDim2.new(1, -24, 1, -56),
+	Position = UDim2.fromOffset(12, 46),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	TextWrapped = true,
+	TextScaled = false,
+	TextSize = 16,
+	Visible = false,
+})
+local oddsHeld = true
+local showDetail = false
+
+local function schedField(attr: string, index: number): number
+	local raw = player:GetAttribute(attr)
+	if type(raw) ~= "string" then
+		return 0
 	end
-	return string.format("%g%%", math.floor(p * 10 + 0.5) / 10)
-end
-local function refreshOdds()
-	local luck = player:GetAttribute("LuckMultiplier") or 1
-	local odds = GameConfig.GetOdds(selectedEgg, luck)
-	oddsHeader.Text = GameConfig.Eggs[selectedEgg].Name .. " Odds"
-	local y = 46
-	for i, r in GameConfig.Rarities do
-		local row = oddsRows[i]
-		row.Visible = odds[i] > 0
-		if odds[i] > 0 then
-			row.Position = UDim2.fromOffset(12, y)
-			y += 36
-			row.Text = string.format("%s   %s", r.Name, fmtPct(odds[i]))
+	local i = 0
+	for part in string.gmatch(raw, "[^,]+") do
+		i += 1
+		if i == index then
+			return tonumber(part) or 0
 		end
 	end
-	-- mutation chances (any frog from this egg), boosted by luck too
+	return 0
+end
+
+local function postedCode(index: number): number
+	if player:GetAttribute("PaidRandomRestricted") ~= true then
+		return 0
+	end
+	return schedField("SchedCodes", index)
+end
+
+local function refreshOdds()
+	local nextCode = postedCode(selectedEgg)
+	local posted = nextCode > 0
+	for _, row in oddsRows do
+		row.Visible = not posted and not showDetail
+	end
+	for _, row in mutRows do
+		row.Visible = not posted and not showDetail
+	end
+	oddsLuck.Visible = not posted and not showDetail
+	ruleLabel.Visible = posted
+	detailScroll.Visible = (not posted) and showDetail
+	if posted then
+		oddsHeader.Text = "Next: " .. GameConfig.UnitName(nextCode)
+		ruleLabel.Text = GameConfig.ScheduleRule(selectedEgg, math.max(1, schedField("SchedAt", selectedEgg)))
+		oddsPanel.Size = UDim2.fromOffset(300, 300)
+		return
+	end
+	local luck = player:GetAttribute("LuckMultiplier") or 1
+	if showDetail then
+		oddsHeader.Text = GameConfig.Eggs[selectedEgg].Name .. "  every frog"
+		for _, child in detailScroll:GetChildren() do
+			if child:IsA("TextLabel") then
+				child:Destroy()
+			end
+		end
+		local odds = GameConfig.GetOdds(selectedEgg, luck)
+		local rows = 0
+		for tier, r in GameConfig.Rarities do
+			if (odds[tier] or 0) > 0 then
+				for mut = 0, #GameConfig.Mutations do
+					local pct = GameConfig.OutcomePercent(selectedEgg, tier, mut, luck)
+					local code = GameConfig.Encode(selectedEgg, tier, mut)
+					label(detailScroll, {
+						Text = string.format("%s   %s", GameConfig.UnitName(code), GameConfig.FormatPercent(pct)),
+						Size = UDim2.new(1, -12, 0, 22),
+						TextColor3 = if mut > 0 then GameConfig.Mutations[mut].Color else r.Color,
+						TextXAlignment = Enum.TextXAlignment.Left,
+						TextScaled = false,
+						TextSize = 15,
+					})
+					rows += 1
+				end
+			end
+		end
+		label(detailScroll, {
+			Text = "Probabilities are rounded; displayed figures may not add to exactly 100%.",
+			Size = UDim2.new(1, -12, 0, 44),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			TextWrapped = true,
+			TextScaled = false,
+			TextSize = 13,
+			TextColor3 = Color3.fromRGB(200, 200, 210),
+		})
+		detailScroll.CanvasSize = UDim2.fromOffset(0, rows * 24 + 52)
+		oddsPanel.Size = UDim2.fromOffset(320, 420)
+		return
+	end
+	oddsHeader.Text = GameConfig.Eggs[selectedEgg].Name .. " Odds"
+	local y = 46
+	local tierOdds = GameConfig.GetOdds(selectedEgg, luck)
+	for i, r in GameConfig.Rarities do
+		local row = oddsRows[i]
+		row.Visible = tierOdds[i] > 0
+		if tierOdds[i] > 0 then
+			row.Position = UDim2.fromOffset(12, y)
+			y += 28
+			row.Text = string.format("%s   %s", r.Name, GameConfig.FormatPercent(tierOdds[i]))
+		end
+	end
+	local chances = GameConfig.MutationChances(luck)
 	y += 6
 	for i, mu in GameConfig.Mutations do
 		local row = mutRows[i]
+		row.Visible = true
 		row.Position = UDim2.fromOffset(12, y)
-		row.Text = string.format("+ %s  %s  (x%d)", mu.Name, oneIn(math.min(100, mu.HatchChance * luck * 100)), mu.Mult)
-		y += 26
+		row.Text = string.format("%s   %s   (x%d)", mu.Name, GameConfig.FormatPercent(chances[i] * 100), mu.Mult)
+		y += 24
 	end
-	oddsLuck.Text = luck > 1 and ("LUCK x" .. luck .. " ACTIVE") or ""
+	oddsLuck.Text = luck > 1 and ("LUCK x" .. luck .. " ACTIVE") or "ODDS lists every frog"
 	oddsLuck.Position = UDim2.fromOffset(12, y + 4)
-	oddsPanel.Size = UDim2.fromOffset(270, y + (if luck > 1 then 40 else 12))
+	oddsPanel.Size = UDim2.fromOffset(280, y + (if luck > 1 then 40 else 36))
 end
 
 ---------------------------------------------------------------- modal system
 local openModal: Frame? = nil
 local modalClosed = Instance.new("BindableEvent")
-local function closeModal()
+local function closeModal(restoreOdds: boolean?)
 	if openModal then
 		openModal.Visible = false
 		openModal = nil
 		modalClosed:Fire()
+	end
+	if oddsHeld and restoreOdds ~= false then
+		oddsPanel.Visible = true
+		refreshOdds()
 	end
 end
 local function modal(name: string, w: number, h: number, title: string, accent: Color3?): Frame
@@ -797,12 +928,26 @@ do
 	bridge.Parent = gui
 end
 oddsBtn.Activated:Connect(function()
-	refreshOdds()
-	local show = not oddsPanel.Visible
-	if show then
-		closeModal()
+	local posted = postedCode(selectedEgg) > 0
+	if not oddsPanel.Visible then
+		oddsHeld = true
+		showDetail = false
+		if openModal then
+			openModal.Visible = false
+			openModal = nil
+		end
+		oddsPanel.Visible = true
+		refreshOdds()
+		return
 	end
-	oddsPanel.Visible = show
+	if posted or showDetail then
+		oddsHeld = false
+		showDetail = false
+		oddsPanel.Visible = false
+		return
+	end
+	showDetail = true
+	refreshOdds()
 end)
 local function zify(root: Instance, base: number)
 	for _, d in root:GetDescendants() do
@@ -924,6 +1069,7 @@ local resultSub = label(overlay, { Name = "Sub", AnchorPoint = Vector2.new(0.5, 
 local tapHint = label(overlay, { Name = "Tap", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.68, 112), Size = UDim2.fromOffset(300, 24), Text = "tap to continue", TextTransparency = 0.3, ZIndex = 34, Visible = false })
 
 local hatching = false
+local stopPick: () -> () = function() end
 local vpModel: Model? = nil
 local vpBase: CFrame = CFrame.identity
 local raysOn = false
@@ -953,7 +1099,8 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 	local rarity = GameConfig.Rarities[tier]
 	local eggDef = GameConfig.Eggs[eggIndex]
 	hatching = true
-	closeModal()
+	stopPick()
+	closeModal(false)
 	oddsPanel.Visible = false
 	skipRequested = false
 	overlay.Visible = true
@@ -1012,11 +1159,8 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 	raysOn = tier >= 2
 	resultTitle.Text = string.upper(GameConfig.UnitName(code)) .. "!"
 	resultTitle.TextColor3 = rarity.Color
-	local luckNow = player:GetAttribute("LuckMultiplier") or 1
-	local odds = GameConfig.GetOdds(eggIndex, luckNow)[tier]
 	local mutDef = GameConfig.Mutation(code)
 	if mutDef then
-		odds *= math.min(1, mutDef.HatchChance * luckNow)
 		resultTitle.TextColor3 = mutDef.Color
 		for _, r in rays do
 			r.BackgroundColor3 = mutDef.Color
@@ -1024,7 +1168,14 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 		end
 		raysOn = true
 	end
-	resultSub.Text = string.format("%s  -  %s pearls / drop%s", odds > 0 and oneIn(odds) or "Rare pull", abbreviate(GameConfig.UnitValue(code)), if mutDef then string.format("  (%s x%d!)", string.upper(mutDef.Name), mutDef.Mult) else "")
+	local pearlBit = string.format("%s pearls / drop", abbreviate(GameConfig.UnitValue(code)))
+	local mutBit = if mutDef then string.format("  (%s x%d!)", string.upper(mutDef.Name), mutDef.Mult) else ""
+	if info.posted then
+		resultSub.Text = "Posted hatch  -  " .. pearlBit .. mutBit
+	else
+		local pct = tonumber(info.odds) or 0
+		resultSub.Text = string.format("%s  -  %s%s", pct > 0 and oneIn(pct) or "Hatched", pearlBit, mutBit)
+	end
 	bump(resultTitle, 1.5)
 	if info.isNew then
 		newBadge.Visible = true
@@ -1042,6 +1193,9 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 	raysOn = false
 	clearViewport()
 	hatching = false
+	if info.progress then
+		showToast(string.format("%d/3 toward %s", info.progress, GameConfig.UnitName(code + 1)), rarity.Color, 2.4)
+	end
 	for _, m in merges do
 		sfx("MergePop", 1 + (select(2, GameConfig.Decode(m[2])) :: number) * 0.06)
 		local _, toTier, toMut = GameConfig.Decode(m[2])
@@ -1060,7 +1214,7 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 	end
 	local released = info.released or {}
 	if #released > 0 then
-		showToast(string.format("Plot full! Released %d %s", #released, #released == 1 and GameConfig.UnitName(released[1]) or "frogs"), Color3.fromRGB(255, 220, 160), 2.6)
+		showToast("Made room: " .. GameConfig.UnitName(released[1]), Color3.fromRGB(255, 220, 160), 2.2)
 	end
 end
 
@@ -1211,12 +1365,9 @@ end
 local productCards: { [string]: Frame } = {}
 for key, product in MonetizationConfig.Products do
 	order += 1
-	productCards[key] = card(if product.OneTime then 0 else order, product.Name, product.Description, if product.OneTime then Color3.fromRGB(255, 150, 200) else Color3.fromRGB(110, 200, 255), nil, function()
+	productCards[key] = card(order, product.Name, product.Description, Color3.fromRGB(110, 200, 255), nil, function()
 		PromptPurchase:FireServer("product", key)
 	end, function()
-		if product.OneTime and player:GetAttribute("OwnsStarterPack") then
-			return "OWNED", false
-		end
 		return product.Id == 0 and "SOON" or ("R$ " .. product.PriceRobux), product.Id ~= 0
 	end)
 end
@@ -1226,15 +1377,10 @@ local function refreshShop()
 	end
 	local restricted = player:GetAttribute("PaidRandomRestricted") == true
 	for key, product in MonetizationConfig.Products do
-		local show = not (product.PaidRandomRelated and restricted)
-		if product.OneTime then
-			-- Starter Pack: offered from the first rebirth until bought
-			show = show and (player:GetAttribute("Rebirths") or 0) >= 1 and not player:GetAttribute("OwnsStarterPack")
-		end
-		productCards[key].Visible = show
+		productCards[key].Visible = not (product.PaidRandomRelated and restricted)
 	end
 end
-for _, a in { "OwnedSkins", "EquippedSkin", "OwnsCash2x", "OwnsAutoCollect", "OwnsPlotSlots", "OwnsStarterPack", "Rebirths", "PaidRandomRestricted" } do
+for _, a in { "OwnedSkins", "EquippedSkin", "OwnsCash2x", "OwnsAutoCollect", "OwnsPlotSlots", "PaidRandomRestricted" } do
 	player:GetAttributeChangedSignal(a):Connect(refreshShop)
 end
 refreshShop()
@@ -1824,6 +1970,12 @@ end
 local lastHubEgg = 1
 
 refresh = function()
+	if forceOdds then
+		forceOdds = false
+		oddsHeld = true
+		showDetail = false
+		oddsPanel.Visible = true
+	end
 	local coins = player:GetAttribute("Coins") or 0
 	targetCoins = coins
 	local carried = player:GetAttribute("Carried") or 0
@@ -1913,7 +2065,14 @@ refresh = function()
 	-- buy button
 	local egg = GameConfig.Eggs[selectedEgg]
 	local price = player:GetAttribute("EggPrice" .. selectedEgg) or egg.BasePrice
-	eggTitle.Text = "BUY " .. string.upper(egg.Name)
+	local nextCode = postedCode(selectedEgg)
+	if nextCode > 0 then
+		eggTitle.Text = string.upper(GameConfig.UnitName(nextCode))
+		;(oddsBtn :: any).Title.Text = "RULE"
+	else
+		eggTitle.Text = "BUY " .. string.upper(egg.Name)
+		;(oddsBtn :: any).Title.Text = "ODDS"
+	end
 	if not unlocked(selectedEgg) then
 		local area = GameConfig.AreaById(egg.Area)
 		eggPrice.Text = if (player:GetAttribute("Rebirths") or 0) < egg.RequiredRebirths then "REBIRTH " .. egg.RequiredRebirths .. " TO UNLOCK" else "OPEN " .. string.upper(area and area.Name or "AREA") .. " GATE"
@@ -1937,7 +2096,7 @@ refresh = function()
 		refreshOdds()
 	end
 end
-for _, attr in { "Areas", "Area", "EggPrice5", "EggPrice6", "Coins", "Carried", "EggPrice1", "EggPrice2", "EggPrice3", "EggPrice4", "RebirthCost", "Rebirths", "FreeRareEggs", "LuckMultiplier", "LuckBoostUntil", "IncomePerSecond", "Multiplier", "Tutorial", "QuestText", "QuestProgress", "QuestNum" } do
+for _, attr in { "Areas", "Area", "EggPrice5", "EggPrice6", "Coins", "Carried", "EggPrice1", "EggPrice2", "EggPrice3", "EggPrice4", "RebirthCost", "Rebirths", "FreeRareEggs", "LuckMultiplier", "LuckBoostUntil", "IncomePerSecond", "Multiplier", "Tutorial", "QuestText", "QuestProgress", "QuestNum", "PaidRandomRestricted", "SchedCodes", "SchedAt" } do
 	player:GetAttributeChangedSignal(attr):Connect(refresh)
 end
 refresh()
@@ -1975,6 +2134,101 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 coinsLabel.Text = abbreviate(shownCoins)
+
+local picking = false
+local pickFree = false
+local pickEgg = 1
+local bound: { [ClickDetector]: boolean } = {}
+local pickBar = Instance.new("Frame")
+pickBar.Name = "ReleaseBar"
+pickBar.AnchorPoint = Vector2.new(0.5, 1)
+pickBar.Position = UDim2.new(0.5, 0, 1, -24)
+pickBar.Size = UDim2.fromOffset(420, 64)
+pickBar.BackgroundColor3 = DARK
+pickBar.Visible = false
+pickBar.ZIndex = 50
+corner(pickBar, 16)
+stroke(pickBar, GOLD, 3)
+pickBar.Parent = gui
+label(pickBar, { Text = "Tap a frog to make room", Size = UDim2.new(1, -130, 1, -12), Position = UDim2.fromOffset(16, 6), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 51 })
+local cancelPick = button(pickBar, "Cancel", "CANCEL", RED, UDim2.fromOffset(100, 40))
+cancelPick.AnchorPoint = Vector2.new(1, 0.5)
+cancelPick.Position = UDim2.new(1, -12, 0.5, 0)
+cancelPick.ZIndex = 52
+
+local function bindPicks()
+	if not picking then
+		return
+	end
+	local plotName = player:GetAttribute("PlotName")
+	local plot = plotName and workspace:FindFirstChild(plotName)
+	local folder = plot and plot:FindFirstChild("Units")
+	if not folder then
+		return
+	end
+	for _, model in folder:GetChildren() do
+		if model:IsA("Model") then
+			if not model:FindFirstChild("PickGlow") then
+				local glow = Instance.new("Highlight")
+				glow.Name = "PickGlow"
+				glow.FillColor = Color3.fromRGB(255, 220, 120)
+				glow.FillTransparency = 0.55
+				glow.OutlineColor = Color3.fromRGB(255, 240, 180)
+				glow.Parent = model
+			end
+			local hit = model:FindFirstChild("Pick")
+			local detector = hit and hit:FindFirstChildOfClass("ClickDetector")
+			if detector and not bound[detector] then
+				bound[detector] = true
+				detector.MouseClick:Connect(function()
+					if not picking or hatching then
+						return
+					end
+					local code = model:GetAttribute("UnitCode")
+					local wasFree = pickFree
+					local eggIndex = pickEgg
+					stopPick()
+					if wasFree then
+						UseFreeEgg:FireServer(code)
+					else
+						BuyEgg:FireServer({ egg = eggIndex, release = code })
+					end
+				end)
+			end
+		end
+	end
+end
+
+stopPick = function()
+	picking = false
+	pickBar.Visible = false
+	local plotName = player:GetAttribute("PlotName")
+	local plot = plotName and workspace:FindFirstChild(plotName)
+	local folder = plot and plot:FindFirstChild("Units")
+	if folder then
+		for _, model in folder:GetChildren() do
+			local glow = model:FindFirstChild("PickGlow")
+			if glow then
+				glow:Destroy()
+			end
+		end
+	end
+end
+
+local function startPick(free: boolean, eggIndex: number)
+	picking = true
+	pickFree = free
+	pickEgg = eggIndex
+	pickBar.Visible = true
+	task.defer(bindPicks)
+end
+
+cancelPick.Activated:Connect(stopPick)
+player:GetAttributeChangedSignal("Units"):Connect(function()
+	if picking then
+		task.defer(bindPicks)
+	end
+end)
 
 eggBtn.Activated:Connect(function()
 	if hatching then
@@ -2082,11 +2336,10 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 				showToast(string.upper(p.unlocked) .. " UNLOCKED!", GOLD, 3)
 			end)
 		end
-		if (player:GetAttribute("Rebirths") or 0) == 1 and not player:GetAttribute("OwnsStarterPack") and not player:GetAttribute("PaidRandomRestricted") then
-			task.delay(4, function()
-				showToast("STARTER PACK now in the Shop!", PINK, 3)
-			end)
-		end
+	elseif kind == "release" then
+		local p = type(payload) == "table" and payload or {}
+		startPick(p.free == true, tonumber(p.egg) or selectedEgg)
+		showToast("Tap a frog to make room. It leaves only if the hatch works.", Color3.fromRGB(255, 220, 160), 2.6)
 	elseif kind == "announce" then
 		local p = payload
 		local _, tier = GameConfig.Decode(p.code)
