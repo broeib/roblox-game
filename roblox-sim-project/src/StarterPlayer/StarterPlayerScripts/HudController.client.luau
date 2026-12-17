@@ -38,7 +38,7 @@ local DARK = Color3.fromRGB(45, 30, 60)
 local INK = Color3.fromRGB(40, 25, 50)
 local GREY = Color3.fromRGB(150, 145, 160)
 local WHITE = Color3.new(1, 1, 1)
-local EGG_BUTTON_COLORS = { PINK, Color3.fromRGB(255, 185, 40), Color3.fromRGB(140, 100, 255), Color3.fromRGB(70, 200, 190) }
+local EGG_BUTTON_COLORS = { PINK, Color3.fromRGB(255, 185, 40), Color3.fromRGB(140, 100, 255), Color3.fromRGB(70, 200, 190), Color3.fromRGB(100, 185, 85), Color3.fromRGB(110, 120, 230) }
 
 ---------------------------------------------------------------- helpers
 local function abbreviate(n: number): string
@@ -545,12 +545,20 @@ local seenUnlock: { [number]: boolean } = { [1] = true }
 type Tab = { button: TextButton, egg: Frame, lock: TextLabel, sel: UIStroke, dot: Frame }
 local tabs: { Tab } = {}
 local refresh: () -> () = function() end
+-- hub eggs share the row; an area's eggs replace them while you stand in that area
+local hubEggCount = 0
+for _, e in GameConfig.Eggs do
+	if not e.Area then
+		hubEggCount += 1
+	end
+end
 for i, e in GameConfig.Eggs do
 	local b = Instance.new("TextButton")
 	b.Name = e.Id
 	b.LayoutOrder = i
 	-- tabs share the column width so any number of eggs fits
-	b.Size = UDim2.fromOffset(math.floor((246 - 8 * (#GameConfig.Eggs - 1)) / #GameConfig.Eggs), 58)
+	b.Size = UDim2.fromOffset(math.floor((246 - 8 * (hubEggCount - 1)) / hubEggCount), 58)
+	b.Visible = e.Area == nil
 	b.BackgroundColor3 = DARK
 	b.AutoButtonColor = false
 	b.Text = ""
@@ -1728,9 +1736,22 @@ end
 ---------------------------------------------------------------- state binding
 local targetCoins = player:GetAttribute("Coins") or 0
 local shownCoins = targetCoins
-local function unlocked(i: number): boolean
-	return (player:GetAttribute("Rebirths") or 0) >= GameConfig.Eggs[i].RequiredRebirths
+local function areaOpen(id: string?): boolean
+	if not id then
+		return true
+	end
+	for a in string.gmatch(player:GetAttribute("Areas") or "", "[^,]+") do
+		if a == id then
+			return true
+		end
+	end
+	return false
 end
+local function unlocked(i: number): boolean
+	local e = GameConfig.Eggs[i]
+	return (player:GetAttribute("Rebirths") or 0) >= e.RequiredRebirths and areaOpen(e.Area)
+end
+local lastHubEgg = 1
 
 refresh = function()
 	local coins = player:GetAttribute("Coins") or 0
@@ -1779,12 +1800,32 @@ refresh = function()
 		quest.Visible = false
 	end
 
-	-- egg tabs
-	if not unlocked(selectedEgg) and selectedEgg ~= 1 then
-		selectedEgg = 1
+	-- egg tabs: hub eggs normally, the area's own egg(s) while standing in a pond area
+	local here = player:GetAttribute("Area") or ""
+	local function inView(i: number): boolean
+		return (GameConfig.Eggs[i].Area or "") == here
+	end
+	if not inView(selectedEgg) then
+		if here == "" then
+			selectedEgg = lastHubEgg
+		else
+			for i in GameConfig.Eggs do
+				if inView(i) then
+					selectedEgg = i
+					break
+				end
+			end
+		end
+	end
+	if here == "" then
+		if not unlocked(selectedEgg) and selectedEgg ~= 1 then
+			selectedEgg = 1
+		end
+		lastHubEgg = selectedEgg
 	end
 	for i, t in tabs do
 		local open = unlocked(i)
+		t.button.Visible = inView(i)
 		t.lock.Visible = not open
 		t.egg.BackgroundTransparency = open and 0 or 0.65
 		t.sel.Color = i == selectedEgg and GOLD or INK
@@ -1798,7 +1839,8 @@ refresh = function()
 	local price = player:GetAttribute("EggPrice" .. selectedEgg) or egg.BasePrice
 	eggTitle.Text = "BUY " .. string.upper(egg.Name)
 	if not unlocked(selectedEgg) then
-		eggPrice.Text = "REBIRTH " .. egg.RequiredRebirths .. " TO UNLOCK"
+		local area = GameConfig.AreaById(egg.Area)
+		eggPrice.Text = if (player:GetAttribute("Rebirths") or 0) < egg.RequiredRebirths then "REBIRTH " .. egg.RequiredRebirths .. " TO UNLOCK" else "OPEN " .. string.upper(area and area.Name or "AREA") .. " GATE"
 		eggBtn.BackgroundColor3 = GREY
 	else
 		eggPrice.Text = "$" .. abbreviate(price)
@@ -1819,7 +1861,7 @@ refresh = function()
 		refreshOdds()
 	end
 end
-for _, attr in { "Coins", "Carried", "EggPrice1", "EggPrice2", "EggPrice3", "EggPrice4", "RebirthCost", "Rebirths", "FreeRareEggs", "LuckMultiplier", "LuckBoostUntil", "IncomePerSecond", "Multiplier", "Tutorial", "QuestText", "QuestProgress", "QuestNum" } do
+for _, attr in { "Areas", "Area", "EggPrice5", "EggPrice6", "Coins", "Carried", "EggPrice1", "EggPrice2", "EggPrice3", "EggPrice4", "RebirthCost", "Rebirths", "FreeRareEggs", "LuckMultiplier", "LuckBoostUntil", "IncomePerSecond", "Multiplier", "Tutorial", "QuestText", "QuestProgress", "QuestNum" } do
 	player:GetAttributeChangedSignal(attr):Connect(refresh)
 end
 refresh()
@@ -1883,8 +1925,13 @@ rebirthBtn.Activated:Connect(function()
 	local rebirths = player:GetAttribute("Rebirths") or 0
 	local unlockText = ""
 	for _, e in GameConfig.Eggs do
-		if e.RequiredRebirths == rebirths + 1 then
+		if e.RequiredRebirths == rebirths + 1 and not e.Area then
 			unlockText = "\nUnlocks the " .. e.Name .. "!"
+		end
+	end
+	for _, a in GameConfig.Areas do
+		if a.RequiredRebirths == rebirths + 1 then
+			unlockText = "\nLets you open " .. a.Name .. "!"
 		end
 	end
 	confirmText.Text = string.format("Reset your coins and frogs\n(you keep 1 frog + your Index)\nEarn x%g coins FOREVER%s", GameConfig.Multiplier(rebirths + 1), unlockText)

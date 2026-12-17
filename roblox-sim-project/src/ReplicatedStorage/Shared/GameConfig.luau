@@ -37,6 +37,7 @@ GameConfig.MergeCount = 3
 export type Egg = {
 	Id: string, Name: string, Prefix: string, BasePrice: number, Growth: number,
 	RequiredRebirths: number, ValueMult: number, Odds: { number }, Color: Color3, Pedestal: string,
+	Area: string?, -- nil = hub egg; otherwise sold only once that area is unlocked
 }
 GameConfig.Eggs = {
 	{ Id = "Frog", Name = "Frog Egg", Prefix = "", BasePrice = 50, Growth = 1.2, RequiredRebirths = 0, ValueMult = 1,
@@ -48,7 +49,40 @@ GameConfig.Eggs = {
 	-- late-game chase egg: long-term goal after the Cosmic Egg
 	{ Id = "Rainbow", Name = "Rainbow Egg", Prefix = "Rainbow ", BasePrice = 800000, Growth = 1.2, RequiredRebirths = 6, ValueMult = 60,
 		Odds = { 0, 0, 0, 60, 36, 4 }, Color = Color3.fromRGB(120, 235, 215), Pedestal = "RainbowEggPedestal" },
+	-- area eggs (appended so existing unit codes never change)
+	{ Id = "Marsh", Name = "Marsh Egg", Prefix = "Marsh ", BasePrice = 6000, Growth = 1.2, RequiredRebirths = 2, ValueMult = 8,
+		Odds = { 0, 40, 35, 18, 6.2, 0.8 }, Color = Color3.fromRGB(130, 205, 110), Pedestal = "MarshEggPedestal", Area = "Marsh" },
+	{ Id = "Moon", Name = "Moon Egg", Prefix = "Moon ", BasePrice = 150000, Growth = 1.2, RequiredRebirths = 4, ValueMult = 30,
+		Odds = { 0, 0, 45, 38, 15, 2 }, Color = Color3.fromRGB(150, 165, 255), Pedestal = "MoonEggPedestal", Area = "Lagoon" },
 } :: { Egg }
+
+-- Pond areas: islands across a bridge, opened with a one-time coin unlock at the gate (kept through rebirth).
+GameConfig.Areas = {
+	{ Id = "Marsh", Name = "Lily Marsh", RequiredRebirths = 2, UnlockCost = 20000, Center = Vector3.new(265, 4, 0), Radius = 62,
+		Color = Color3.fromRGB(130, 215, 110), Tagline = "Misty reeds and lotus ponds" },
+	{ Id = "Lagoon", Name = "Moonlit Lagoon", RequiredRebirths = 4, UnlockCost = 400000, Center = Vector3.new(-265, 4, 0), Radius = 62,
+		Color = Color3.fromRGB(150, 165, 255), Tagline = "Where the frogs glow at night" },
+}
+
+function GameConfig.AreaById(id: string?): any
+	for _, a in GameConfig.Areas do
+		if a.Id == id then
+			return a
+		end
+	end
+	return nil
+end
+
+-- Which area (if any) a world position is inside.
+function GameConfig.AreaAt(pos: Vector3): any
+	for _, a in GameConfig.Areas do
+		local d = Vector3.new(pos.X - a.Center.X, 0, pos.Z - a.Center.Z)
+		if d.Magnitude <= a.Radius then
+			return a
+		end
+	end
+	return nil
+end
 
 -- Mutations: rare variants rolled on every hatch, and again whenever a merge creates a frog.
 -- A merge keeps the mutation of the frogs merged (3 Shiny Commons -> Shiny Uncommon) and can roll a better one.

@@ -183,6 +183,27 @@ for i, egg in GameConfig.Eggs do
 end
 (Remotes.BuyEgg :: RemoteEvent).OnServerEvent:Connect(requestEgg);
 
+-- Pond area gates: a prompt on each gate opens the area (server-validated cost + rebirths)
+local areasFolder = workspace:WaitForChild("World"):WaitForChild("Areas", 10)
+for _, area in GameConfig.Areas do
+	local model = areasFolder and areasFolder:FindFirstChild(area.Id)
+	local prompt = model and model:FindFirstChild("UnlockPrompt", true)
+	if prompt then
+		(prompt :: ProximityPrompt).Triggered:Connect(function(player)
+			if ready[player] then
+				GameService.UnlockArea(player, area.Id)
+			end
+		end)
+	end
+end
+-- just outside an area's gate, on the bridge (where locked players are sent back to)
+local function gateSpot(area: any): CFrame
+	local flat = Vector3.new(area.Center.X, 0, area.Center.Z)
+	local toHub = -flat.Unit
+	local p = area.Center + toHub * (area.Radius + 10) + Vector3.new(0, 4, 0)
+	return CFrame.lookAt(p, p + toHub)
+end
+
 (Remotes.BuyUpgrade :: RemoteEvent).OnServerEvent:Connect(function(player, id)
 	if ready[player] then
 		GameService.BuyUpgrade(player, id)
@@ -265,6 +286,13 @@ if RunService:IsStudio() then
 			return TradeService.Debug(player)
 		elseif op == "tradeState" then
 			return TradeService.Debug(player)
+		elseif op == "area" then
+			return GameService.UnlockArea(player, arg)
+		elseif op == "goto" then
+			local a = GameConfig.AreaById(arg)
+			if a and player.Character then
+				player.Character:PivotTo(CFrame.new(a.Center + Vector3.new(0, 5, -20)))
+			end
 		elseif op == "data" then
 			return game:GetService("HttpService"):JSONEncode(data)
 		end
@@ -302,8 +330,19 @@ RunService.Heartbeat:Connect(function(dt)
 			if d.X * d.X + d.Z * d.Z <= GameConfig.SellRadius ^ 2 and math.abs(d.Y) < 10 then
 				GameService.Sell(player)
 			end
-			-- fell off the world or swam too far: bring them home
-			if p.Y < -30 or (p.X * p.X + p.Z * p.Z) > 290 * 290 then
+			-- which pond area they're in (HUD swaps egg tabs; locked areas bounce you back to the gate)
+			local area = GameConfig.AreaAt(p)
+			if area and not GameService.AreaUnlocked(DataService.Get(player), area.Id) then
+				char:PivotTo(gateSpot(area))
+				Notify:FireClient(player, "error", "Open the gate to enter " .. area.Name .. "!")
+				area = nil
+			end
+			local areaId = area and area.Id or ""
+			if player:GetAttribute("Area") ~= areaId then
+				player:SetAttribute("Area", areaId)
+			end
+			-- fell off the world or swam too far: bring them home (areas reach ~330 studs out)
+			if p.Y < -30 or (p.X * p.X + p.Z * p.Z) > 350 * 350 then
 				teleportToPlot(player)
 			end
 		end

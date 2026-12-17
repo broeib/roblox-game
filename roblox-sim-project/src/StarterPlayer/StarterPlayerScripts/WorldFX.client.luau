@@ -178,6 +178,7 @@ end
 local function refreshSigns()
 	local rebirths = player:GetAttribute("Rebirths") or 0
 	local coins = player:GetAttribute("Coins") or 0
+	local areas = "," .. (player:GetAttribute("Areas") or "") .. ","
 	for i, def in GameConfig.Eggs do
 		local folder = workspace:FindFirstChild(def.Pedestal)
 		local display = folder and folder:FindFirstChild("EggDisplay")
@@ -186,10 +187,14 @@ local function refreshSigns()
 			local price = sign and sign:FindFirstChild("Price") :: TextLabel?
 			local prompt = display:FindFirstChild("BuyEggPrompt") :: ProximityPrompt?
 			local locked = rebirths < def.RequiredRebirths
+			local area = def.Area and GameConfig.AreaById(def.Area)
+			local gateShut = area ~= nil and not string.find(areas, "," .. def.Area .. ",", 1, true)
+			local lockText = if locked then "Rebirth " .. def.RequiredRebirths else "Open " .. (area and area.Name or "area")
+			locked = locked or gateShut
 			local cost = player:GetAttribute("EggPrice" .. i) or def.BasePrice
 			if price then
 				if locked then
-					price.Text = "LOCKED - Rebirth " .. def.RequiredRebirths
+					price.Text = "LOCKED - " .. lockText
 					price.TextColor3 = Color3.fromRGB(200, 195, 210)
 				else
 					price.Text = "$" .. abbreviate(cost)
@@ -197,12 +202,12 @@ local function refreshSigns()
 				end
 			end
 			if prompt then
-				prompt.ActionText = locked and ("Rebirth " .. def.RequiredRebirths .. " to unlock") or ("Buy  $" .. abbreviate(cost))
+				prompt.ActionText = locked and (lockText .. " to unlock") or ("Buy  $" .. abbreviate(cost))
 			end
 		end
 	end
 end
-for _, a in { "Rebirths", "Coins", "EggPrice1", "EggPrice2", "EggPrice3" } do
+for _, a in { "Rebirths", "Coins", "Areas", "EggPrice1", "EggPrice2", "EggPrice3", "EggPrice4", "EggPrice5", "EggPrice6" } do
 	player:GetAttributeChangedSignal(a):Connect(refreshSigns)
 end
 task.spawn(function()

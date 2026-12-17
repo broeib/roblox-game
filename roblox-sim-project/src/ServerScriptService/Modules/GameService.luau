@@ -62,6 +62,52 @@ function GameService.ApplyCharacter(player: Player)
 	end
 end
 
+---------------------------------------------------------------- pond areas
+function GameService.AreaUnlocked(data: any, areaId: string?): boolean
+	return areaId == nil or (data and data.Areas and data.Areas[areaId] == true) or false
+end
+
+-- Can this player buy this egg right now? (rebirth gate + area gate)
+function GameService.EggAvailable(data: any, egg: any): (boolean, string?)
+	if data.Rebirths < egg.RequiredRebirths then
+		return false, string.format("Rebirth %d to unlock the %s!", egg.RequiredRebirths, egg.Name)
+	end
+	if not GameService.AreaUnlocked(data, egg.Area) then
+		local area = GameConfig.AreaById(egg.Area)
+		return false, string.format("Open the %s gate to buy %ss!", area and area.Name or "area", egg.Name)
+	end
+	return true
+end
+
+function GameService.UnlockArea(player: Player, id: any): boolean
+	local area = typeof(id) == "string" and GameConfig.AreaById(id) or nil
+	local data = DataService.Get(player)
+	if not area or not data or busy[player] then
+		return false
+	end
+	data.Areas = data.Areas or {}
+	if data.Areas[area.Id] then
+		return false
+	end
+	if data.Rebirths < area.RequiredRebirths then
+		Notify:FireClient(player, "error", string.format("Rebirth %d time%s to open %s", area.RequiredRebirths, area.RequiredRebirths == 1 and "" or "s", area.Name))
+		return false
+	end
+	if data.Coins < area.UnlockCost then
+		Notify:FireClient(player, "error", string.format("Need $%d to open %s", area.UnlockCost, area.Name))
+		return false
+	end
+	data.Coins -= area.UnlockCost
+	data.Areas[area.Id] = true
+	pcall(function()
+		AnalyticsService:LogEconomyEvent(player, Enum.AnalyticsEconomyFlowType.Sink, "Coins", area.UnlockCost, data.Coins, Enum.AnalyticsEconomyTransactionType.Gameplay.Name, "Area_" .. area.Id)
+		AnalyticsService:LogProgressionCompleteEvent(player, "Areas", table.find(GameConfig.Areas, area) or 0, area.Name)
+	end)
+	GameService.Sync(player)
+	Notify:FireClient(player, "area", { id = area.Id })
+	return true
+end
+
 ---------------------------------------------------------------- multipliers
 function GameService.LuckMultiplier(player: Player): number
 	local data = DataService.Get(player)
@@ -175,6 +221,13 @@ function GameService.Sync(player: Player)
 	player:SetAttribute("Buddy", GameService.BuddyCode(data))
 	player:SetAttribute("BuddyHidden", data.Buddy == -1)
 	player:SetAttribute("TradesDone", data.TradesDone or 0)
+	local areas = {}
+	for k, v in data.Areas or {} do
+		if v then
+			table.insert(areas, k)
+		end
+	end
+	player:SetAttribute("Areas", table.concat(areas, ","))
 	player:SetAttribute("UnitCap", GameConfig.PlotUnitCap)
 	player:SetAttribute("FreeRareEggs", data.FreeRareEggs or 0)
 	player:SetAttribute("LuckMultiplier", GameService.LuckMultiplier(player))
@@ -405,9 +458,12 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 	if not data or not PlotService.Get(player) then
 		return false, "not ready"
 	end
-	if data.Rebirths < egg.RequiredRebirths and not opts.free then
-		Notify:FireClient(player, "error", string.format("Rebirth %d to unlock the %s!", egg.RequiredRebirths, egg.Name))
-		return false, "LOCKED"
+	if not opts.free then
+		local ok, why = GameService.EggAvailable(data, egg)
+		if not ok then
+			Notify:FireClient(player, "error", why)
+			return false, "LOCKED"
+		end
 	end
 	busy[player] = true
 	local ok, reason = pcall(function()
@@ -519,8 +575,13 @@ function GameService.Rebirth(player: Player, skipCost: boolean?): boolean
 	busy[player] = nil
 	local unlocked = nil
 	for _, egg in GameConfig.Eggs do
-		if egg.RequiredRebirths == data.Rebirths then
+		if egg.RequiredRebirths == data.Rebirths and not egg.Area then
 			unlocked = egg.Name
+		end
+	end
+	for _, area in GameConfig.Areas do
+		if area.RequiredRebirths == data.Rebirths and not GameService.AreaUnlocked(data, area.Id) then
+			unlocked = area.Name .. " gate"
 		end
 	end
 	Notify:FireClient(player, "rebirth", {

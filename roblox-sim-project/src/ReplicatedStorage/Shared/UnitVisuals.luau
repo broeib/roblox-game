@@ -17,6 +17,8 @@ local FAMILY = {
 	[2] = { Body = Color3.fromRGB(255, 205, 70), Material = Enum.Material.SmoothPlastic, Reflectance = 0.25, Glow = Color3.fromRGB(255, 215, 90) },
 	[3] = { Body = Color3.fromRGB(95, 70, 200), Material = Enum.Material.SmoothPlastic, Reflectance = 0.1, Glow = Color3.fromRGB(150, 120, 255), Stars = true },
 	[4] = { Body = Color3.fromRGB(120, 235, 215), Material = Enum.Material.SmoothPlastic, Reflectance = 0.2, Glow = Color3.fromRGB(255, 170, 240), Stars = true },
+	[5] = { Body = Color3.fromRGB(110, 195, 95), Material = Enum.Material.SmoothPlastic, Reflectance = 0.05, Glow = Color3.fromRGB(255, 190, 225) },
+	[6] = { Body = Color3.fromRGB(45, 55, 140), Material = Enum.Material.SmoothPlastic, Reflectance = 0.15, Glow = Color3.fromRGB(160, 190, 255), Stars = true },
 }
 
 local function mkPart(props: { [string]: any }, parent: Instance): BasePart
