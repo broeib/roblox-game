@@ -1,0 +1,240 @@
+{
+  "game_name": "Mochi Frogs",
+  "music": "../audio/bgm_loop.mp3",
+  "videos": [
+    {
+      "id": 1,
+      "code": "FROGLUCK",
+      "caption": "i was the brokest player on the server until THIS hatched 😭🐸 #roblox #robloxsimulator #mochifrogs",
+      "pinned_comment": "code FROGLUCK = 500 coins + free Rare Egg 🐸 game: Mochi Frogs",
+      "shots": [
+        {
+          "beat": 1,
+          "dur": 1.5,
+          "clip": "v1_s01.mp4",
+          "caption": "RUN.",
+          "vo": "Run. It's coming for your eggs."
+        },
+        {
+          "beat": 1,
+          "dur": 1.5,
+          "clip": "v1_s02.mp4",
+          "caption": "THE EGG THIEF",
+          "vo": "The egg thief is back."
+        },
+        {
+          "beat": 2,
+          "dur": 2.6,
+          "clip": "v1_s03.mp4",
+          "caption": "weakest player on the server",
+          "vo": "I was the weakest player on the server."
+        },
+        {
+          "beat": 2,
+          "dur": 2.6,
+          "clip": "v1_s04.mp4",
+          "caption": "1 frog. 3 coins.",
+          "vo": "One frog. Three coins."
+        },
+        {
+          "beat": 3,
+          "dur": 2.6,
+          "clip": "v1_s05.mp4",
+          "caption": "THEN THEY TOOK EVERYTHING",
+          "vo": "Then they took everything."
+        },
+        {
+          "beat": 3,
+          "dur": 2.6,
+          "clip": "v1_s06.mp4",
+          "caption": "empty plot 💀",
+          "vo": "My plot was empty."
+        },
+        {
+          "beat": 4,
+          "dur": 2.6,
+          "clip": "v1_s07.mp4",
+          "caption": "last coin...",
+          "vo": "Last coin. One egg."
+        },
+        {
+          "beat": 4,
+          "dur": 3.1,
+          "clip": "v1_s08.mp4",
+          "caption": "1 IN 1,000 SECRET",
+          "vo": "No way. The one in a thousand secret frog."
+        },
+        {
+          "beat": 5,
+          "dur": 2.6,
+          "clip": "v1_s09.mp4",
+          "caption": "now EVERYONE wants it",
+          "vo": "Now everyone wants it."
+        },
+        {
+          "beat": 5,
+          "dur": 3.1,
+          "clip": "v1_s10.mp4",
+          "caption": "",
+          "vo": "Play Mochi Frogs. Use code frog luck."
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "code": "SECRETFROG",
+      "caption": "100 eggs. 0 luck. then egg 101... 🥚🐸 #roblox #robloxgames #mochifrogs",
+      "pinned_comment": "code SECRETFROG = 500 coins + free Rare Egg 🥚 game: Mochi Frogs",
+      "shots": [
+        {
+          "beat": 1,
+          "dur": 1.5,
+          "clip": "v2_s01.mp4",
+          "caption": "100 EGGS.",
+          "vo": "One hundred eggs."
+        },
+        {
+          "beat": 1,
+          "dur": 1.5,
+          "clip": "v2_s02.mp4",
+          "caption": "0 LUCK.",
+          "vo": "Zero luck."
+        },
+        {
+          "beat": 2,
+          "dur": 2.6,
+          "clip": "v2_s03.mp4",
+          "caption": "common. common. common.",
+          "vo": "Common. Common. Common."
+        },
+        {
+          "beat": 2,
+          "dur": 2.6,
+          "clip": "v2_s04.mp4",
+          "caption": "server is laughing",
+          "vo": "The whole server is laughing."
+        },
+        {
+          "beat": 3,
+          "dur": 2.6,
+          "clip": "v2_s05.mp4",
+          "caption": "egg 99: COMMON",
+          "vo": "Egg ninety nine. Common."
+        },
+        {
+          "beat": 3,
+          "dur": 2.6,
+          "clip": "v2_s06.mp4",
+          "caption": "egg 100: COMMON 💀",
+          "vo": "Egg one hundred. Common."
+        },
+        {
+          "beat": 4,
+          "dur": 2.6,
+          "clip": "v2_s07.mp4",
+          "caption": "egg 101...",
+          "vo": "Egg one oh one."
+        },
+        {
+          "beat": 4,
+          "dur": 3.1,
+          "clip": "v2_s08.mp4",
+          "caption": "SECRET 1/1000",
+          "vo": "Secret. One in a thousand."
+        },
+        {
+          "beat": 5,
+          "dur": 2.6,
+          "clip": "v2_s09.mp4",
+          "caption": "who's laughing now",
+          "vo": "Who's laughing now."
+        },
+        {
+          "beat": 5,
+          "dur": 3.1,
+          "clip": "v2_s10.mp4",
+          "caption": "",
+          "vo": "Mochi Frogs. Code secret frog."
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "code": "MOCHIWIN",
+      "caption": "they said my frog was useless 🐸👑 #roblox #robloxsimulator #mochifrogs",
+      "pinned_comment": "code MOCHIWIN = 500 coins + free Rare Egg 👑 game: Mochi Frogs",
+      "shots": [
+        {
+          "beat": 1,
+          "dur": 1.5,
+          "clip": "v3_s01.mp4",
+          "caption": "GET OUT OF THE WAY",
+          "vo": "Get out of the way!"
+        },
+        {
+          "beat": 1,
+          "dur": 1.5,
+          "clip": "v3_s02.mp4",
+          "caption": "rebirth or lose it all",
+          "vo": "Rebirth, or lose it all."
+        },
+        {
+          "beat": 2,
+          "dur": 2.6,
+          "clip": "v3_s03.mp4",
+          "caption": "everyone had legendaries",
+          "vo": "Everyone had legendaries."
+        },
+        {
+          "beat": 2,
+          "dur": 2.6,
+          "clip": "v3_s04.mp4",
+          "caption": "i had... this guy",
+          "vo": "I had this guy."
+        },
+        {
+          "beat": 3,
+          "dur": 2.6,
+          "clip": "v3_s05.mp4",
+          "caption": "rebirthed. lost every coin",
+          "vo": "I rebirthed and lost every coin."
+        },
+        {
+          "beat": 3,
+          "dur": 2.6,
+          "clip": "v3_s06.mp4",
+          "caption": "0 coins",
+          "vo": "Zero coins."
+        },
+        {
+          "beat": 4,
+          "dur": 2.6,
+          "clip": "v3_s07.mp4",
+          "caption": "one. last. egg.",
+          "vo": "One last egg."
+        },
+        {
+          "beat": 4,
+          "dur": 3.1,
+          "clip": "v3_s08.mp4",
+          "caption": "THE CROWN FROG 👑",
+          "vo": "The secret crown frog."
+        },
+        {
+          "beat": 5,
+          "dur": 2.6,
+          "clip": "v3_s09.mp4",
+          "caption": "whole server came to look",
+          "vo": "The whole server came to look."
+        },
+        {
+          "beat": 5,
+          "dur": 3.1,
+          "clip": "v3_s10.mp4",
+          "caption": "",
+          "vo": "Mochi Frogs. Code mochi win."
+        }
+      ]
+    }
+  ]
+}

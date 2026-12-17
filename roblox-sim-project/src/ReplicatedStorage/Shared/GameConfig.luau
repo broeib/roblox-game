@@ -1,0 +1,263 @@
+--!strict
+-- Single source of truth for Mochi Frogs tuning (pacing tuned by simulation).
+-- Units are stored as numeric codes: mutation * 100 + eggIndex * 10 + tier
+-- (e.g. 11 = Common Frog, 25 = Legendary Golden, 125 = Shiny Legendary Golden). Old saves have mutation 0.
+local GameConfig = {}
+
+GameConfig.GameName = "Mochi Frogs"
+
+-- Economy
+GameConfig.StartingCoins = 25
+GameConfig.DropInterval = 2 -- seconds between pearl drops per frog
+GameConfig.PlotUnitCap = 12
+GameConfig.MaxPearlsPerPlot = 60
+GameConfig.CollectRadius = 6
+GameConfig.SellRadius = 8
+
+-- Rebirth
+GameConfig.RebirthBaseCost = 2500
+GameConfig.RebirthCostGrowth = 2.5
+GameConfig.RebirthMultiplierStep = 0.5
+
+-- Rarity tiers
+export type Rarity = { Name: string, PearlValue: number, Color: Color3, Scale: number }
+GameConfig.Rarities = {
+	{ Name = "Common", PearlValue = 3, Color = Color3.fromRGB(205, 205, 205), Scale = 1.0 },
+	{ Name = "Uncommon", PearlValue = 7, Color = Color3.fromRGB(110, 220, 110), Scale = 1.1 },
+	{ Name = "Rare", PearlValue = 16, Color = Color3.fromRGB(80, 160, 255), Scale = 1.2 },
+	{ Name = "Epic", PearlValue = 40, Color = Color3.fromRGB(190, 100, 255), Scale = 1.35 },
+	{ Name = "Legendary", PearlValue = 100, Color = Color3.fromRGB(255, 200, 40), Scale = 1.5 },
+	{ Name = "Secret", PearlValue = 450, Color = Color3.fromRGB(255, 70, 140), Scale = 1.7 },
+} :: { Rarity }
+GameConfig.SecretTier = 6
+GameConfig.MaxMergeTier = 5 -- 3x tier N -> 1x tier N+1 (same egg) for N < 5. Secret is hatch-only.
+GameConfig.MergeCount = 3
+
+-- Eggs (odds per tier, must sum to 100)
+export type Egg = {
+	Id: string, Name: string, Prefix: string, BasePrice: number, Growth: number,
+	RequiredRebirths: number, ValueMult: number, Odds: { number }, Color: Color3, Pedestal: string,
+}
+GameConfig.Eggs = {
+	{ Id = "Frog", Name = "Frog Egg", Prefix = "", BasePrice = 50, Growth = 1.2, RequiredRebirths = 0, ValueMult = 1,
+		Odds = { 60, 25, 10, 4, 0.9, 0.1 }, Color = Color3.fromRGB(255, 250, 235), Pedestal = "EggPedestal" },
+	{ Id = "Golden", Name = "Golden Egg", Prefix = "Golden ", BasePrice = 1500, Growth = 1.2, RequiredRebirths = 1, ValueMult = 4,
+		Odds = { 0, 55, 30, 11, 3.6, 0.4 }, Color = Color3.fromRGB(255, 205, 60), Pedestal = "GoldenEggPedestal" },
+	{ Id = "Cosmic", Name = "Cosmic Egg", Prefix = "Cosmic ", BasePrice = 40000, Growth = 1.2, RequiredRebirths = 3, ValueMult = 15,
+		Odds = { 0, 0, 55, 32, 12, 1 }, Color = Color3.fromRGB(120, 90, 255), Pedestal = "CosmicEggPedestal" },
+	-- late-game chase egg: long-term goal after the Cosmic Egg
+	{ Id = "Rainbow", Name = "Rainbow Egg", Prefix = "Rainbow ", BasePrice = 800000, Growth = 1.2, RequiredRebirths = 6, ValueMult = 60,
+		Odds = { 0, 0, 0, 60, 36, 4 }, Color = Color3.fromRGB(120, 235, 215), Pedestal = "RainbowEggPedestal" },
+} :: { Egg }
+
+-- Mutations: rare variants rolled on every hatch, and again whenever a merge creates a frog.
+-- A merge keeps the mutation of the frogs merged (3 Shiny Commons -> Shiny Uncommon) and can roll a better one.
+-- Luck boosts multiply these chances too (shown in the odds panel).
+GameConfig.Mutations = {
+	{ Id = "Shiny", Name = "Shiny", Mult = 2, HatchChance = 1 / 40, MergeChance = 1 / 12, Color = Color3.fromRGB(255, 225, 110) },
+	{ Id = "Crystal", Name = "Crystal", Mult = 5, HatchChance = 1 / 300, MergeChance = 1 / 70, Color = Color3.fromRGB(140, 225, 255) },
+	{ Id = "Glitch", Name = "Glitch", Mult = 12, HatchChance = 1 / 2500, MergeChance = 1 / 500, Color = Color3.fromRGB(255, 70, 230) },
+}
+
+-- Rolls rarest-first; never returns worse than `current`.
+function GameConfig.RollMutation(rng: Random, kind: string, luck: number?, current: number?): number
+	local cur = current or 0
+	for i = #GameConfig.Mutations, cur + 1, -1 do
+		local m = GameConfig.Mutations[i] :: any
+		local chance = (if kind == "Merge" then m.MergeChance else m.HatchChance) * (luck or 1)
+		if rng:NextNumber() < chance then
+			return i
+		end
+	end
+	return cur
+end
+
+GameConfig.LuckBoostMultiplier = 2
+GameConfig.IndexBonusPerEntry = 0.03 -- +3% earnings per discovered frog variant
+
+-- returns eggIndex, tier, mutation (0 = none)
+function GameConfig.Decode(code: number): (number, number, number)
+	if code < 10 then
+		return 1, code, 0 -- legacy save: plain tier
+	end
+	local rest = code % 100
+	return math.floor(rest / 10), rest % 10, math.floor(code / 100)
+end
+
+function GameConfig.Encode(eggIndex: number, tier: number, mutation: number?): number
+	return (mutation or 0) * 100 + eggIndex * 10 + tier
+end
+
+function GameConfig.Mutation(code: number): any
+	local _, _, m = GameConfig.Decode(code)
+	return GameConfig.Mutations[m]
+end
+
+function GameConfig.UnitValue(code: number): number
+	local e, t, m = GameConfig.Decode(code)
+	local mut = GameConfig.Mutations[m]
+	return GameConfig.Rarities[t].PearlValue * GameConfig.Eggs[e].ValueMult * (if mut then mut.Mult else 1)
+end
+
+function GameConfig.UnitName(code: number): string
+	local e, t, m = GameConfig.Decode(code)
+	local mut = GameConfig.Mutations[m]
+	return (if mut then mut.Name .. " " else "") .. GameConfig.Eggs[e].Prefix .. GameConfig.Rarities[t].Name .. " Frog"
+end
+
+
+function GameConfig.MinTier(eggIndex: number): number
+	for i, o in GameConfig.Eggs[eggIndex].Odds do
+		if o > 0 then
+			return i
+		end
+	end
+	return 1
+end
+
+-- Luck multiplies every tier above the egg's lowest tier; the lowest tier absorbs the rest.
+function GameConfig.GetOdds(eggIndex: number?, luckMultiplier: number?): { number }
+	local egg = GameConfig.Eggs[eggIndex or 1]
+	local luck = luckMultiplier or 1
+	local minT = GameConfig.MinTier(eggIndex or 1)
+	local odds = {}
+	local rareTotal = 0
+	for i, base in egg.Odds do
+		if i > minT then
+			odds[i] = base * luck
+			rareTotal += odds[i]
+		else
+			odds[i] = 0
+		end
+	end
+	if rareTotal > 100 then
+		for i = minT + 1, #odds do
+			odds[i] = odds[i] * 100 / rareTotal
+		end
+		rareTotal = 100
+	end
+	odds[minT] = 100 - rareTotal
+	return odds
+end
+
+function GameConfig.RollTier(rng: Random, eggIndex: number?, luckMultiplier: number?): number
+	local odds = GameConfig.GetOdds(eggIndex, luckMultiplier)
+	local roll = rng:NextNumber(0, 100)
+	local acc = 0
+	for i, o in odds do
+		acc += o
+		if roll < acc and o > 0 then
+			return i
+		end
+	end
+	return GameConfig.MinTier(eggIndex or 1)
+end
+
+function GameConfig.EggPrice(eggIndex: number, bought: number): number
+	local egg = GameConfig.Eggs[eggIndex]
+	return math.floor(egg.BasePrice * egg.Growth ^ bought)
+end
+
+function GameConfig.RebirthCost(rebirths: number): number
+	return math.floor(GameConfig.RebirthBaseCost * GameConfig.RebirthCostGrowth ^ rebirths)
+end
+
+function GameConfig.Multiplier(rebirths: number): number
+	return 1 + rebirths * GameConfig.RebirthMultiplierStep
+end
+
+-- Every collectible variant, in Index order
+function GameConfig.IndexEntries(): { number }
+	local list = {}
+	for e, egg in GameConfig.Eggs do
+		for t, o in egg.Odds do
+			if o > 0 then
+				table.insert(list, GameConfig.Encode(e, t))
+			end
+		end
+	end
+	return list
+end
+
+-- Daily streak rewards (coins are multiplied by the rebirth multiplier)
+GameConfig.DailyRewards = {
+	{ Coins = 250 }, { Coins = 500 }, { Coins = 1000 }, { Coins = 2000 },
+	{ Coins = 4000 }, { Coins = 8000 }, { Coins = 15000, FreeRareEggs = 1 },
+}
+
+-- Offline earnings
+GameConfig.OfflineMaxSeconds = 2 * 60 * 60
+GameConfig.OfflineEfficiency = 0.25
+
+-- Onboarding quest chain
+GameConfig.Tutorial = {
+	{ Id = "Collect", Text = "Collect pearls from your frog", Target = "Plot" },
+	{ Id = "Sell", Text = "Sell your pearls at the SELL ring", Target = "SellRing" },
+	{ Id = "Buy", Text = "Buy a Frog Egg", Target = "EggPedestal" },
+	{ Id = "Hatch3", Text = "Hatch 3 eggs", Target = "EggPedestal" },
+	{ Id = "Merge", Text = "Merge 3 matching frogs", Target = "EggPedestal" },
+	{ Id = "Rebirth", Text = "Rebirth for a permanent boost", Target = nil },
+}
+
+-- Permanent coin upgrades (kept through rebirth). Cost = floor(BaseCost * Growth ^ level).
+GameConfig.Upgrades = {
+	{ Id = "Value", Name = "Pearl Value", Icon = "$", Desc = "+10% coins per level", Max = 25, BaseCost = 150, Growth = 1.55, Color = Color3.fromRGB(255, 200, 60) },
+	{ Id = "Drops", Name = "Frog Speed", Icon = ">>", Desc = "Frogs drop pearls faster", Max = 10, BaseCost = 400, Growth = 1.8, Color = Color3.fromRGB(110, 220, 120) },
+	{ Id = "Range", Name = "Collect Range", Icon = "O", Desc = "Grab pearls from further away", Max = 10, BaseCost = 100, Growth = 1.7, Color = Color3.fromRGB(120, 190, 255) },
+	{ Id = "Speed", Name = "Walk Speed", Icon = "~", Desc = "Run faster", Max = 8, BaseCost = 120, Growth = 1.75, Color = Color3.fromRGB(255, 140, 190) },
+}
+
+function GameConfig.UpgradeById(id: string): any
+	for _, u in GameConfig.Upgrades do
+		if u.Id == id then
+			return u
+		end
+	end
+	return nil
+end
+
+function GameConfig.UpgradeCost(id: string, level: number): number
+	local u = GameConfig.UpgradeById(id)
+	return math.floor(u.BaseCost * u.Growth ^ level)
+end
+
+-- Effect of an upgrade at a level (used by server + HUD text)
+function GameConfig.UpgradeEffect(id: string, level: number): number
+	if id == "Value" then
+		return 1 + 0.1 * level -- coin multiplier
+	elseif id == "Drops" then
+		return GameConfig.DropInterval * 0.93 ^ level -- seconds between drops
+	elseif id == "Range" then
+		return GameConfig.CollectRadius + 1.5 * level -- studs
+	elseif id == "Speed" then
+		return 16 + 2 * level -- WalkSpeed
+	end
+	return 0
+end
+
+-- Session playtime gifts (reset each visit). Coins = Seconds of current income (with a floor).
+GameConfig.PlaytimeGifts = {
+	{ Minutes = 1, Kind = "Coins", Seconds = 60 },
+	{ Minutes = 3, Kind = "Coins", Seconds = 120 },
+	{ Minutes = 6, Kind = "Luck", LuckMinutes = 5 },
+	{ Minutes = 10, Kind = "Coins", Seconds = 240 },
+	{ Minutes = 15, Kind = "FreeEgg" },
+	{ Minutes = 22, Kind = "Coins", Seconds = 480 },
+	{ Minutes = 30, Kind = "Luck", LuckMinutes = 10 },
+	{ Minutes = 45, Kind = "FreeEgg" },
+}
+GameConfig.GiftCoinFloor = 60 -- x rebirth multiplier
+
+-- Background music loop (Lyria)
+GameConfig.MusicAsset = "rbxassetid://128993643128316"
+GameConfig.MusicVolume = 0.3
+
+-- SFX (free Creator Store audio)
+GameConfig.Sfx = {
+	Coin = "rbxassetid://4612375051",
+	Sell = "rbxassetid://4612374393",
+	EggCrack = "rbxassetid://9113959343",
+	MergePop = "rbxassetid://109359226723492",
+}
+
+return GameConfig

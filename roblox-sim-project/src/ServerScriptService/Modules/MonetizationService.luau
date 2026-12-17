@@ -1,0 +1,200 @@
+-- Game passes, developer products (idempotent ProcessReceipt) and paid-random-item policy.
+local MarketplaceService = game:GetService("MarketplaceService")
+local PolicyService = game:GetService("PolicyService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local MonetizationConfig = require(ReplicatedStorage.Shared.MonetizationConfig)
+local DataService = require(ServerScriptService.Modules.DataService)
+local PlotService = require(ServerScriptService.Modules.PlotService)
+local GameService = require(ServerScriptService.Modules.GameService)
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Notify = Remotes:WaitForChild("Notify") :: RemoteEvent
+
+local MonetizationService = {}
+
+local MAX_RECEIPTS = 50
+
+-- productId -> handler(player, data) ; handler returns true when granted
+local productHandlers: { [number]: (Player, any) -> boolean } = {}
+
+local function applyPassPerks(player: Player)
+	player:SetAttribute("CashPassMultiplier", player:GetAttribute("OwnsCash2x") and 2 or 1)
+	player:SetAttribute("AutoCollect", player:GetAttribute("OwnsAutoCollect") == true)
+	GameService.Sync(player)
+end
+
+local function ownsPass(player: Player, passId: number): boolean
+	if passId == 0 then
+		return false
+	end
+	local ok, owns = pcall(function()
+		return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+	end)
+	return ok and owns == true
+end
+
+function MonetizationService.SetupPlayer(player: Player)
+	-- Paid random items policy (eggs can be bought with Robux-bought coins; luck boost changes odds)
+	local restricted = false
+	local tradeAllowed = false
+	local ok, policy = pcall(function()
+		return PolicyService:GetPolicyInfoForPlayerAsync(player)
+	end)
+	if ok and policy then
+		restricted = policy.ArePaidRandomItemsRestricted == true
+		-- frogs can come from Robux-bought luck/coins, so trading follows the paid-item policy
+		tradeAllowed = policy.IsPaidItemTradingAllowed == true
+	else
+		restricted = true -- fail closed
+	end
+	player:SetAttribute("PaidRandomRestricted", restricted)
+	player:SetAttribute("TradeAllowed", tradeAllowed)
+
+	player:SetAttribute("OwnsCash2x", ownsPass(player, MonetizationConfig.Passes.Cash2x.Id))
+	player:SetAttribute("OwnsAutoCollect", ownsPass(player, MonetizationConfig.Passes.AutoCollect.Id))
+	applyPassPerks(player)
+end
+
+-- Client asks to buy something; server validates and opens the Roblox purchase prompt.
+function MonetizationService.Prompt(player: Player, kind: any, key: any)
+	if typeof(kind) ~= "string" or typeof(key) ~= "string" then
+		return
+	end
+	if kind == "pass" then
+		local pass = MonetizationConfig.Passes[key]
+		if pass and pass.Id ~= 0 then
+			MarketplaceService:PromptGamePassPurchase(player, pass.Id)
+		else
+			Notify:FireClient(player, "info", "Coming soon!")
+		end
+	elseif kind == "product" then
+		local product = MonetizationConfig.Products[key]
+		if not product or product.Id == 0 then
+			Notify:FireClient(player, "info", "Coming soon!")
+			return
+		end
+		if product.PaidRandomRelated and player:GetAttribute("PaidRandomRestricted") then
+			Notify:FireClient(player, "error", "Not available in your region")
+			return
+		end
+		MarketplaceService:PromptProductPurchase(player, product.Id)
+	elseif kind == "skin" then
+		local skin = MonetizationConfig.SkinByKey(key)
+		local data = DataService.Get(player)
+		if not skin or not data then
+			return
+		end
+		if data.OwnedSkins[key] then
+			Notify:FireClient(player, "info", "You already own " .. key)
+			return
+		end
+		if skin.Id == 0 then
+			Notify:FireClient(player, "info", "Coming soon!")
+			return
+		end
+		MarketplaceService:PromptProductPurchase(player, skin.Id)
+	end
+end
+
+function MonetizationService.EquipSkin(player: Player, key: any)
+	local data = DataService.Get(player)
+	if not data or typeof(key) ~= "string" then
+		return
+	end
+	if key ~= "" and not data.OwnedSkins[key] then
+		return
+	end
+	data.EquippedSkin = (data.EquippedSkin == key) and "" or key -- tap again to unequip
+	GameService.Sync(player)
+	PlotService.RenderUnits(player, data.Units)
+end
+
+local function registerHandlers()
+	local P = MonetizationConfig.Products
+	if P.CoinPack.Id ~= 0 then
+		productHandlers[P.CoinPack.Id] = function(player, data)
+			data.Coins += math.floor(MonetizationConfig.CoinPackBase * GameConfig.Multiplier(data.Rebirths))
+			return true
+		end
+	end
+	if P.LuckBoost.Id ~= 0 then
+		productHandlers[P.LuckBoost.Id] = function(player, data)
+			data.LuckBoostUntil = math.max(os.time(), data.LuckBoostUntil or 0) + MonetizationConfig.LuckBoostSeconds
+			return true
+		end
+	end
+	if P.RebirthSkip.Id ~= 0 then
+		productHandlers[P.RebirthSkip.Id] = function(player, data)
+			return GameService.Rebirth(player, true)
+		end
+	end
+	for _, skin in MonetizationConfig.Skins do
+		if skin.Id ~= 0 then
+			productHandlers[skin.Id] = function(player, data)
+				data.OwnedSkins[skin.Key] = true
+				data.EquippedSkin = skin.Key
+				PlotService.RenderUnits(player, data.Units)
+				return true
+			end
+		end
+	end
+end
+
+local function processReceipt(receipt)
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	if not player then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local data = DataService.Get(player)
+	if not data then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	if table.find(data.ProcessedReceipts, receipt.PurchaseId) then
+		return Enum.ProductPurchaseDecision.PurchaseGranted -- already granted earlier
+	end
+	local handler = productHandlers[receipt.ProductId]
+	if not handler then
+		warn("[Monetization] no handler for product", receipt.ProductId)
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local ok, granted = pcall(handler, player, data)
+	if not ok or not granted then
+		warn("[Monetization] grant failed", receipt.ProductId, granted)
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	table.insert(data.ProcessedReceipts, receipt.PurchaseId)
+	while #data.ProcessedReceipts > MAX_RECEIPTS do
+		table.remove(data.ProcessedReceipts, 1)
+	end
+	GameService.Sync(player)
+	if not DataService.SaveNow(player) then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	Notify:FireClient(player, "info", "Thanks for your purchase!")
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+function MonetizationService.Start()
+	registerHandlers()
+	MarketplaceService.ProcessReceipt = processReceipt
+	if game:GetService("RunService"):IsStudio() then
+		MonetizationService.TestReceipt = processReceipt -- Studio QA only (StudioDebug "receipt" op)
+	end
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+		if not purchased then
+			return
+		end
+		if passId == MonetizationConfig.Passes.Cash2x.Id then
+			player:SetAttribute("OwnsCash2x", true)
+		elseif passId == MonetizationConfig.Passes.AutoCollect.Id then
+			player:SetAttribute("OwnsAutoCollect", true)
+		end
+		applyPassPerks(player)
+	end)
+end
+
+return MonetizationService

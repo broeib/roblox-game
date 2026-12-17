@@ -1,0 +1,9 @@
+# Python env / build output
+tiktok/.venv/
+tiktok/build/
+__pycache__/
+*.pyc
+# Rendered and generated video (large; regenerate with tiktok/assemble_tiktok.py)
+tiktok/out/
+tiktok/clips/
+.DS_Store
