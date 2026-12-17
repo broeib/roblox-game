@@ -1451,189 +1451,192 @@ local frogsBtn = iconButton(7, "Frogs", ICONS.EggFrog or ICONS.Index, "FROGS", P
 local settingsBtn = iconButton(8, "Settings", ICONS.Options, "OPTIONS", Color3.fromRGB(150, 160, 190))
 
 ---------------------------------------------------------------- MY FROGS & SANCTUARY MANAGER
-local frogsModal = modal("FrogsPanel", 720, 540, "My Frogs & Sanctuary", PINK)
-local sanctBar = Instance.new("Frame")
-sanctBar.Name = "SanctuaryBar"
-sanctBar.Position = UDim2.fromOffset(16, 64)
-sanctBar.Size = UDim2.new(1, -32, 0, 96)
-sanctBar.BackgroundColor3 = Color3.fromRGB(60, 42, 82)
-sanctBar.ZIndex = 41
-corner(sanctBar, 14)
-stroke(sanctBar, GOLD, 2)
-sanctBar.Parent = frogsModal
-local sanctHeader = label(sanctBar, { Name = "Header", Text = "SANCTUARY TROPHIES (0/0) — Survive Rebirth!", Size = UDim2.new(1, -16, 0, 26), Position = UDim2.fromOffset(8, 6), TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 42 })
-local sanctList = Instance.new("Frame")
-sanctList.Position = UDim2.fromOffset(8, 34)
-sanctList.Size = UDim2.new(1, -16, 0, 56)
-sanctList.BackgroundTransparency = 1
-sanctList.ZIndex = 42
-sanctList.Parent = sanctBar
-local sLayout = Instance.new("UIListLayout")
-sLayout.FillDirection = Enum.FillDirection.Horizontal
-sLayout.Padding = UDim.new(0, 8)
-sLayout.Parent = sanctList
+-- scoped in do/end: HudController sits near Luau's 200-local limit
+do
+	local frogsModal = modal("FrogsPanel", 720, 540, "My Frogs & Sanctuary", PINK)
+	local sanctBar = Instance.new("Frame")
+	sanctBar.Name = "SanctuaryBar"
+	sanctBar.Position = UDim2.fromOffset(16, 64)
+	sanctBar.Size = UDim2.new(1, -32, 0, 96)
+	sanctBar.BackgroundColor3 = Color3.fromRGB(60, 42, 82)
+	sanctBar.ZIndex = 41
+	corner(sanctBar, 14)
+	stroke(sanctBar, GOLD, 2)
+	sanctBar.Parent = frogsModal
+	local sanctHeader = label(sanctBar, { Name = "Header", Text = "SANCTUARY TROPHIES (0/0) — Survive Rebirth!", Size = UDim2.new(1, -16, 0, 26), Position = UDim2.fromOffset(8, 6), TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 42 })
+	local sanctList = Instance.new("Frame")
+	sanctList.Position = UDim2.fromOffset(8, 34)
+	sanctList.Size = UDim2.new(1, -16, 0, 56)
+	sanctList.BackgroundTransparency = 1
+	sanctList.ZIndex = 42
+	sanctList.Parent = sanctBar
+	local sLayout = Instance.new("UIListLayout")
+	sLayout.FillDirection = Enum.FillDirection.Horizontal
+	sLayout.Padding = UDim.new(0, 8)
+	sLayout.Parent = sanctList
 
-local frogsScroll = Instance.new("ScrollingFrame")
-frogsScroll.Name = "PlotFrogs"
-frogsScroll.Position = UDim2.fromOffset(16, 170)
-frogsScroll.Size = UDim2.new(1, -32, 1, -184)
-frogsScroll.BackgroundTransparency = 1
-frogsScroll.ScrollBarThickness = 8
-frogsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-frogsScroll.CanvasSize = UDim2.new()
-frogsScroll.ZIndex = 41
-frogsScroll.Parent = frogsModal
-local fListLayout = Instance.new("UIListLayout")
-fListLayout.Padding = UDim.new(0, 8)
-fListLayout.Parent = frogsScroll
+	local frogsScroll = Instance.new("ScrollingFrame")
+	frogsScroll.Name = "PlotFrogs"
+	frogsScroll.Position = UDim2.fromOffset(16, 170)
+	frogsScroll.Size = UDim2.new(1, -32, 1, -184)
+	frogsScroll.BackgroundTransparency = 1
+	frogsScroll.ScrollBarThickness = 8
+	frogsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	frogsScroll.CanvasSize = UDim2.new()
+	frogsScroll.ZIndex = 41
+	frogsScroll.Parent = frogsModal
+	local fListLayout = Instance.new("UIListLayout")
+	fListLayout.Padding = UDim.new(0, 8)
+	fListLayout.Parent = frogsScroll
 
-local function parseLocked(): { [number]: number }
-	local t = {}
-	for pair in string.gmatch(player:GetAttribute("Locked") or "", "[^,]+") do
-		local c, n = string.match(pair, "(%d+):(%d+)")
-		if c and n then
-			t[tonumber(c) :: number] = tonumber(n) :: number
+	local function parseLocked(): { [number]: number }
+		local t = {}
+		for pair in string.gmatch(player:GetAttribute("Locked") or "", "[^,]+") do
+			local c, n = string.match(pair, "(%d+):(%d+)")
+			if c and n then
+				t[tonumber(c) :: number] = tonumber(n) :: number
+			end
 		end
-	end
-	return t
-end
-
-local function refreshFrogsModal()
-	for _, ch in sanctList:GetChildren() do
-		if ch:IsA("GuiObject") then
-			ch:Destroy()
-		end
-	end
-	for _, ch in frogsScroll:GetChildren() do
-		if ch:IsA("GuiObject") then
-			ch:Destroy()
-		end
-	end
-	local sSlots = player:GetAttribute("SanctuarySlots") or 0
-	local sCodes: { number } = {}
-	for tok in string.gmatch(player:GetAttribute("Sanctuary") or "", "[^,]+") do
-		local n = tonumber(tok)
-		if n then
-			table.insert(sCodes, n)
-		end
-	end
-	local earnB = player:GetAttribute("SanctuaryEarnBonus") or 0
-	local luckB = player:GetAttribute("SanctuaryLuckBonus") or 0
-	sanctHeader.Text = if sSlots == 0
-		then "SANCTUARY TROPHIES — Rebirth 1 time to unlock your first trophy pedestal!"
-		else string.format("SANCTUARY (%d/%d)  +%d%% Coins  +%d%% Luck  (Kept on Rebirth!)", #sCodes, sSlots, earnB, luckB)
-	for i = 1, math.max(sSlots, 1) do
-		local code = sCodes[i]
-		local slot = Instance.new("Frame")
-		slot.Size = UDim2.fromOffset(216, 52)
-		slot.BackgroundColor3 = DARK
-		slot.ZIndex = 43
-		corner(slot, 10)
-		stroke(slot, code and GOLD or GREY, 2)
-		slot.Parent = sanctList
-		if sSlots == 0 then
-			label(slot, { Text = "Unlocks at R1", Size = UDim2.fromScale(1, 1), TextColor3 = GREY, ZIndex = 44 })
-		elseif code then
-			local eB, lB = GameConfig.SanctuaryBuff(code)
-			label(slot, { Text = GameConfig.UnitName(code), Size = UDim2.new(1, -68, 0.55, 0), Position = UDim2.fromOffset(6, 2), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = GOLD, ZIndex = 44 })
-			label(slot, { Text = string.format("+%d%%$ +%d%%L", math.floor(eB * 100 + 0.5), math.floor(lB * 100 + 0.5)), Size = UDim2.new(1, -68, 0.42, 0), Position = UDim2.new(0, 6, 0.54, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = GREEN, ZIndex = 44 })
-			local unpin = button(slot, "Unpin", "OUT", RED, UDim2.fromOffset(56, 36))
-			unpin.Position = UDim2.new(1, -62, 0.5, -18)
-			unpin.ZIndex = 44;
-			(unpin :: any).Title.ZIndex = 45
-			unpin.Activated:Connect(function()
-				FrogAction:FireServer("unpinSanctuary", i)
-			end)
-		else
-			label(slot, { Text = "Empty Trophy Slot", Size = UDim2.fromScale(1, 1), TextColor3 = GREY, ZIndex = 44 })
-		end
+		return t
 	end
 
-	-- Active Plot Frogs
-	local units: { number } = {}
-	for tok in string.gmatch(player:GetAttribute("Units") or "", "[^,]+") do
-		local n = tonumber(tok)
-		if n then
-			table.insert(units, n)
+	local function refreshFrogsModal()
+		for _, ch in sanctList:GetChildren() do
+			if ch:IsA("GuiObject") then
+				ch:Destroy()
+			end
+		end
+		for _, ch in frogsScroll:GetChildren() do
+			if ch:IsA("GuiObject") then
+				ch:Destroy()
+			end
+		end
+		local sSlots = player:GetAttribute("SanctuarySlots") or 0
+		local sCodes: { number } = {}
+		for tok in string.gmatch(player:GetAttribute("Sanctuary") or "", "[^,]+") do
+			local n = tonumber(tok)
+			if n then
+				table.insert(sCodes, n)
+			end
+		end
+		local earnB = player:GetAttribute("SanctuaryEarnBonus") or 0
+		local luckB = player:GetAttribute("SanctuaryLuckBonus") or 0
+		sanctHeader.Text = if sSlots == 0
+			then "SANCTUARY TROPHIES — Rebirth 1 time to unlock your first trophy pedestal!"
+			else string.format("SANCTUARY (%d/%d)  +%d%% Coins  +%d%% Luck  (Kept on Rebirth!)", #sCodes, sSlots, earnB, luckB)
+		for i = 1, math.max(sSlots, 1) do
+			local code = sCodes[i]
+			local slot = Instance.new("Frame")
+			slot.Size = UDim2.fromOffset(216, 52)
+			slot.BackgroundColor3 = DARK
+			slot.ZIndex = 43
+			corner(slot, 10)
+			stroke(slot, code and GOLD or GREY, 2)
+			slot.Parent = sanctList
+			if sSlots == 0 then
+				label(slot, { Text = "Unlocks at R1", Size = UDim2.fromScale(1, 1), TextColor3 = GREY, ZIndex = 44 })
+			elseif code then
+				local eB, lB = GameConfig.SanctuaryBuff(code)
+				label(slot, { Text = GameConfig.UnitName(code), Size = UDim2.new(1, -68, 0.55, 0), Position = UDim2.fromOffset(6, 2), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = GOLD, ZIndex = 44 })
+				label(slot, { Text = string.format("+%d%%$ +%d%%L", math.floor(eB * 100 + 0.5), math.floor(lB * 100 + 0.5)), Size = UDim2.new(1, -68, 0.42, 0), Position = UDim2.new(0, 6, 0.54, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = GREEN, ZIndex = 44 })
+				local unpin = button(slot, "Unpin", "OUT", RED, UDim2.fromOffset(56, 36))
+				unpin.Position = UDim2.new(1, -62, 0.5, -18)
+				unpin.ZIndex = 44;
+				(unpin :: any).Title.ZIndex = 45
+				unpin.Activated:Connect(function()
+					FrogAction:FireServer("unpinSanctuary", i)
+				end)
+			else
+				label(slot, { Text = "Empty Trophy Slot", Size = UDim2.fromScale(1, 1), TextColor3 = GREY, ZIndex = 44 })
+			end
+		end
+
+		-- Active Plot Frogs
+		local units: { number } = {}
+		for tok in string.gmatch(player:GetAttribute("Units") or "", "[^,]+") do
+			local n = tonumber(tok)
+			if n then
+				table.insert(units, n)
+			end
+		end
+		table.sort(units, function(a, b)
+			return GameConfig.UnitValue(a) > GameConfig.UnitValue(b)
+		end)
+		local locked = parseLocked()
+		local buddyCode = player:GetAttribute("Buddy") or 0
+		local maxEggMult = player:GetAttribute("MaxEggMult") or 1
+		local seenCounts: { [number]: number } = {}
+		for _, code in units do
+			seenCounts[code] = (seenCounts[code] or 0) + 1
+		end
+		local shown: { [number]: boolean } = {}
+		for _, code in units do
+			if not shown[code] then
+				shown[code] = true
+				local cnt = seenCounts[code]
+				local isLocked = (locked[code] or 0) > 0
+				local isBuddy = buddyCode == code
+				local effVal = GameConfig.EffectiveUnitValue(code, maxEggMult)
+				local rawVal = GameConfig.UnitValue(code)
+				local softCapped = effVal < rawVal
+				local _, tier, mut = GameConfig.Decode(code)
+				local row = Instance.new("Frame")
+				row.Size = UDim2.new(1, -12, 0, 56)
+				row.BackgroundColor3 = Color3.fromRGB(58, 40, 78)
+				row.ZIndex = 42
+				corner(row, 12)
+				stroke(row, isLocked and GOLD or INK, 2)
+				row.Parent = frogsScroll
+				local nameCol = if mut > 0 then GameConfig.Mutations[mut].Color else GameConfig.Rarities[tier].Color
+				label(row, { Text = string.format("%s  x%d%s", GameConfig.UnitName(code), cnt, isLocked and "  [LOCKED]" or ""), Size = UDim2.new(0.48, 0, 0.55, 0), Position = UDim2.fromOffset(10, 3), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = nameCol, ZIndex = 43 })
+				label(row, { Text = string.format("%s pearls/drop%s", abbreviate(effVal), softCapped and " (soft-capped)" or ""), Size = UDim2.new(0.48, 0, 0.4, 0), Position = UDim2.new(0, 10, 0.55, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = softCapped and Color3.fromRGB(255, 190, 120) or PEARL, ZIndex = 43 })
+
+				local lkBtn = button(row, "Lock", isLocked and "UNLOCK" or "LOCK", isLocked and GOLD or GREY, UDim2.fromOffset(74, 38))
+				lkBtn.Position = UDim2.new(1, -330, 0.5, -19)
+				lkBtn.ZIndex = 43;
+				(lkBtn :: any).Title.ZIndex = 44
+				lkBtn.Activated:Connect(function()
+					FrogAction:FireServer("lock", code)
+				end)
+
+				local budBtn = button(row, "Buddy", isBuddy and "BUDDY*" or "BUDDY", isBuddy and GREEN or BLUE, UDim2.fromOffset(74, 38))
+				budBtn.Position = UDim2.new(1, -250, 0.5, -19)
+				budBtn.ZIndex = 43;
+				(budBtn :: any).Title.ZIndex = 44
+				budBtn.Activated:Connect(function()
+					SetBuddy:FireServer(code)
+				end)
+
+				local pinBtn = button(row, "Pin", "TROPHY", Color3.fromRGB(255, 185, 65), UDim2.fromOffset(78, 38))
+				pinBtn.Position = UDim2.new(1, -170, 0.5, -19)
+				pinBtn.ZIndex = 43;
+				(pinBtn :: any).Title.ZIndex = 44
+				pinBtn.Activated:Connect(function()
+					FrogAction:FireServer("pinSanctuary", code)
+				end)
+
+				local relBtn = button(row, "Release", "DEL", RED, UDim2.fromOffset(78, 38))
+				relBtn.Position = UDim2.new(1, -86, 0.5, -19)
+				relBtn.ZIndex = 43;
+				(relBtn :: any).Title.ZIndex = 44
+				relBtn.Activated:Connect(function()
+					FrogAction:FireServer("release", code)
+				end)
+			end
 		end
 	end
-	table.sort(units, function(a, b)
-		return GameConfig.UnitValue(a) > GameConfig.UnitValue(b)
+	for _, a in { "Units", "Sanctuary", "SanctuarySlots", "Locked", "Buddy", "MaxEggMult" } do
+		player:GetAttributeChangedSignal(a):Connect(function()
+			if frogsModal.Visible then
+				refreshFrogsModal()
+			end
+		end)
+	end
+	frogsBtn.Activated:Connect(function()
+		refreshFrogsModal()
+		toggleModal(frogsModal)
 	end)
-	local locked = parseLocked()
-	local buddyCode = player:GetAttribute("Buddy") or 0
-	local maxEggMult = player:GetAttribute("MaxEggMult") or 1
-	local seenCounts: { [number]: number } = {}
-	for _, code in units do
-		seenCounts[code] = (seenCounts[code] or 0) + 1
-	end
-	local shown: { [number]: boolean } = {}
-	for _, code in units do
-		if not shown[code] then
-			shown[code] = true
-			local cnt = seenCounts[code]
-			local isLocked = (locked[code] or 0) > 0
-			local isBuddy = buddyCode == code
-			local effVal = GameConfig.EffectiveUnitValue(code, maxEggMult)
-			local rawVal = GameConfig.UnitValue(code)
-			local softCapped = effVal < rawVal
-			local _, tier, mut = GameConfig.Decode(code)
-			local row = Instance.new("Frame")
-			row.Size = UDim2.new(1, -12, 0, 56)
-			row.BackgroundColor3 = Color3.fromRGB(58, 40, 78)
-			row.ZIndex = 42
-			corner(row, 12)
-			stroke(row, isLocked and GOLD or INK, 2)
-			row.Parent = frogsScroll
-			local nameCol = if mut > 0 then GameConfig.Mutations[mut].Color else GameConfig.Rarities[tier].Color
-			label(row, { Text = string.format("%s  x%d%s", GameConfig.UnitName(code), cnt, isLocked and "  [LOCKED]" or ""), Size = UDim2.new(0.48, 0, 0.55, 0), Position = UDim2.fromOffset(10, 3), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = nameCol, ZIndex = 43 })
-			label(row, { Text = string.format("%s pearls/drop%s", abbreviate(effVal), softCapped and " (soft-capped)" or ""), Size = UDim2.new(0.48, 0, 0.4, 0), Position = UDim2.new(0, 10, 0.55, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = softCapped and Color3.fromRGB(255, 190, 120) or PEARL, ZIndex = 43 })
-
-			local lkBtn = button(row, "Lock", isLocked and "UNLOCK" or "LOCK", isLocked and GOLD or GREY, UDim2.fromOffset(74, 38))
-			lkBtn.Position = UDim2.new(1, -330, 0.5, -19)
-			lkBtn.ZIndex = 43;
-			(lkBtn :: any).Title.ZIndex = 44
-			lkBtn.Activated:Connect(function()
-				FrogAction:FireServer("lock", code)
-			end)
-
-			local budBtn = button(row, "Buddy", isBuddy and "BUDDY*" or "BUDDY", isBuddy and GREEN or BLUE, UDim2.fromOffset(74, 38))
-			budBtn.Position = UDim2.new(1, -250, 0.5, -19)
-			budBtn.ZIndex = 43;
-			(budBtn :: any).Title.ZIndex = 44
-			budBtn.Activated:Connect(function()
-				SetBuddy:FireServer(code)
-			end)
-
-			local pinBtn = button(row, "Pin", "TROPHY", Color3.fromRGB(255, 185, 65), UDim2.fromOffset(78, 38))
-			pinBtn.Position = UDim2.new(1, -170, 0.5, -19)
-			pinBtn.ZIndex = 43;
-			(pinBtn :: any).Title.ZIndex = 44
-			pinBtn.Activated:Connect(function()
-				FrogAction:FireServer("pinSanctuary", code)
-			end)
-
-			local relBtn = button(row, "Release", "DEL", RED, UDim2.fromOffset(78, 38))
-			relBtn.Position = UDim2.new(1, -86, 0.5, -19)
-			relBtn.ZIndex = 43;
-			(relBtn :: any).Title.ZIndex = 44
-			relBtn.Activated:Connect(function()
-				FrogAction:FireServer("release", code)
-			end)
-		end
-	end
 end
-for _, a in { "Units", "Sanctuary", "SanctuarySlots", "Locked", "Buddy", "MaxEggMult" } do
-	player:GetAttributeChangedSignal(a):Connect(function()
-		if frogsModal.Visible then
-			refreshFrogsModal()
-		end
-	end)
-end
-frogsBtn.Activated:Connect(function()
-	refreshFrogsModal()
-	toggleModal(frogsModal)
-end)
 local dailyDot = redDot(dailyBtn)
 local indexDot = redDot(indexBtn)
 local upgradesDot = redDot(upgradesBtn)
@@ -1767,54 +1770,56 @@ shopBtn.Activated:Connect(function()
 end)
 
 ---------------------------------------------------------------- CODES
-local codes = modal("CodesPanel", 460, 250, "Redeem Code", Color3.fromRGB(190, 120, 255))
-local box = Instance.new("TextBox")
-box.Name = "CodeBox"
-box.Position = UDim2.fromOffset(20, 72)
-box.Size = UDim2.new(1, -40, 0, 56)
-box.BackgroundColor3 = WHITE
-box.PlaceholderText = "Enter code from TikTok..."
-box.Text = ""
-box.Font = FONT
-box.TextScaled = true
-box.TextColor3 = INK
-box.ClearTextOnFocus = false
-box.ZIndex = 41
-corner(box, 12)
-box.Parent = codes
-local redeem = button(codes, "Redeem", "REDEEM", GREEN, UDim2.new(1, -40, 0, 56))
-redeem.Position = UDim2.fromOffset(20, 138)
-redeem.ZIndex = 41;
-(redeem :: any).Title.ZIndex = 42
-local codeStatus = label(codes, { Name = "Status", Text = "", Size = UDim2.new(1, -40, 0, 30), Position = UDim2.fromOffset(20, 204), ZIndex = 41 })
-local redeeming = false
-redeem.Activated:Connect(function()
-	if redeeming or box.Text == "" then
-		return
-	end
-	redeeming = true
-	codeStatus.Text = "..."
-	local ok, success, msg = pcall(function()
-		return RedeemCode:InvokeServer(box.Text)
-	end)
-	redeeming = false
-	if ok then
-		codeStatus.Text = msg or ""
-		codeStatus.TextColor3 = success and Color3.fromRGB(140, 255, 140) or Color3.fromRGB(255, 130, 130)
-		if success then
-			sfx("Sell")
-			confetti(40)
-			burstInto(coinIcon, GOLD, 8)
-			box.Text = ""
+do
+	local codes = modal("CodesPanel", 460, 250, "Redeem Code", Color3.fromRGB(190, 120, 255))
+	local box = Instance.new("TextBox")
+	box.Name = "CodeBox"
+	box.Position = UDim2.fromOffset(20, 72)
+	box.Size = UDim2.new(1, -40, 0, 56)
+	box.BackgroundColor3 = WHITE
+	box.PlaceholderText = "Enter code from TikTok..."
+	box.Text = ""
+	box.Font = FONT
+	box.TextScaled = true
+	box.TextColor3 = INK
+	box.ClearTextOnFocus = false
+	box.ZIndex = 41
+	corner(box, 12)
+	box.Parent = codes
+	local redeem = button(codes, "Redeem", "REDEEM", GREEN, UDim2.new(1, -40, 0, 56))
+	redeem.Position = UDim2.fromOffset(20, 138)
+	redeem.ZIndex = 41;
+	(redeem :: any).Title.ZIndex = 42
+	local codeStatus = label(codes, { Name = "Status", Text = "", Size = UDim2.new(1, -40, 0, 30), Position = UDim2.fromOffset(20, 204), ZIndex = 41 })
+	local redeeming = false
+	redeem.Activated:Connect(function()
+		if redeeming or box.Text == "" then
+			return
 		end
-	else
-		codeStatus.Text = "Try again"
-	end
-end)
-codesBtn.Activated:Connect(function()
-	codeStatus.Text = ""
-	toggleModal(codes)
-end)
+		redeeming = true
+		codeStatus.Text = "..."
+		local ok, success, msg = pcall(function()
+			return RedeemCode:InvokeServer(box.Text)
+		end)
+		redeeming = false
+		if ok then
+			codeStatus.Text = msg or ""
+			codeStatus.TextColor3 = success and Color3.fromRGB(140, 255, 140) or Color3.fromRGB(255, 130, 130)
+			if success then
+				sfx("Sell")
+				confetti(40)
+				burstInto(coinIcon, GOLD, 8)
+				box.Text = ""
+			end
+		else
+			codeStatus.Text = "Try again"
+		end
+	end)
+	codesBtn.Activated:Connect(function()
+		codeStatus.Text = ""
+		toggleModal(codes)
+	end)
+end
 
 ---------------------------------------------------------------- DAILY
 local daily = modal("DailyPanel", 700, 300, "Daily Rewards", Color3.fromRGB(255, 120, 140))
@@ -1982,328 +1987,335 @@ upgradesBtn.Activated:Connect(function()
 end)
 
 ---------------------------------------------------------------- GIFTS (playtime rewards, reset each visit)
-local gifts = modal("GiftsPanel", 600, 346, "Playtime Gifts", Color3.fromRGB(255, 150, 90))
-local giftTiles: { { [string]: any } } = {}
-for i, g in GameConfig.PlaytimeGifts do
-	local c, r = (i - 1) % 4, math.floor((i - 1) / 4)
-	local t = Instance.new("TextButton")
-	t.Name = "Gift" .. i
-	t.Text = ""
-	t.AutoButtonColor = false
-	t.Position = UDim2.fromOffset(20 + c * 141, 66 + r * 136)
-	t.Size = UDim2.fromOffset(131, 126)
-	t.BackgroundColor3 = g.Kind == "FreeEgg" and Color3.fromRGB(120, 70, 160) or (g.Kind == "Luck" and Color3.fromRGB(60, 110, 90) or Color3.fromRGB(70, 50, 95))
-	t.ZIndex = 41
-	corner(t, 14)
-	local st = stroke(t, INK, 3)
-	t.Parent = gifts
-	if g.Kind == "Coins" then
-		-- painted frog coin, matching the HUD coin counter
-		local coinImg = Instance.new("ImageLabel")
-		coinImg.BackgroundTransparency = 1
-		coinImg.Image = ICONS.Coin
-		coinImg.ScaleType = Enum.ScaleType.Fit
-		coinImg.AnchorPoint = Vector2.new(0.5, 0)
-		coinImg.Size = UDim2.fromOffset(40, 40)
-		coinImg.Position = UDim2.new(0.5, 0, 0, 7)
-		coinImg.ZIndex = 42
-		coinImg.Parent = t
-	else
-		local icon = g.Kind == "Luck" and "LUCK" or "EGG"
-		label(t, { Text = icon, Size = UDim2.new(1, -16, 0, 38), Position = UDim2.fromOffset(8, 8), TextColor3 = g.Kind == "Luck" and GREEN or PINK, ZIndex = 42 })
-	end
-	local reward = label(t, { Text = "", Size = UDim2.new(1, -12, 0, 28), Position = UDim2.fromOffset(6, 50), ZIndex = 42 })
-	local status = label(t, { Text = "", Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, 86), ZIndex = 42 })
-	t.Activated:Connect(function()
-		ClaimGift:FireServer(i)
-	end)
-	pressFx(t)
-	giftTiles[i] = { tile = t, stroke = st, reward = reward, status = status, gift = g }
-end
-local function giftsClaimed(): { [number]: boolean }
-	local set = {}
-	for s in string.gmatch(player:GetAttribute("GiftsClaimed") or "", "[^,]+") do
-		local n = tonumber(s)
-		if n then
-			set[n] = true
-		end
-	end
-	return set
-end
-local function mmss(sec: number): string
-	sec = math.max(0, math.ceil(sec))
-	return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
-end
-local giftCaption = (giftsBtn :: any).Caption :: TextLabel
-local function refreshGifts()
-	local start = player:GetAttribute("GiftStart")
-	if not start then
-		return
-	end
-	local elapsed = workspace:GetServerTimeNow() - start
-	local claimed = giftsClaimed()
-	local ready, nextIn = 0, math.huge
-	local ips = player:GetAttribute("IncomePerSecond") or 0
-	local floorCoins = GameConfig.GiftCoinFloor * GameConfig.Multiplier(player:GetAttribute("Rebirths") or 0)
-	for i, t in giftTiles do
-		local g = t.gift
+do
+	local gifts = modal("GiftsPanel", 600, 346, "Playtime Gifts", Color3.fromRGB(255, 150, 90))
+	local giftTiles: { { [string]: any } } = {}
+	for i, g in GameConfig.PlaytimeGifts do
+		local c, r = (i - 1) % 4, math.floor((i - 1) / 4)
+		local t = Instance.new("TextButton")
+		t.Name = "Gift" .. i
+		t.Text = ""
+		t.AutoButtonColor = false
+		t.Position = UDim2.fromOffset(20 + c * 141, 66 + r * 136)
+		t.Size = UDim2.fromOffset(131, 126)
+		t.BackgroundColor3 = g.Kind == "FreeEgg" and Color3.fromRGB(120, 70, 160) or (g.Kind == "Luck" and Color3.fromRGB(60, 110, 90) or Color3.fromRGB(70, 50, 95))
+		t.ZIndex = 41
+		corner(t, 14)
+		local st = stroke(t, INK, 3)
+		t.Parent = gifts
 		if g.Kind == "Coins" then
-			t.reward.Text = abbreviate(math.floor(math.max(floorCoins, ips * g.Seconds))) .. " coins"
-		elseif g.Kind == "Luck" then
-			t.reward.Text = "x2 Luck " .. g.LuckMinutes .. "m"
+			-- painted frog coin, matching the HUD coin counter
+			local coinImg = Instance.new("ImageLabel")
+			coinImg.BackgroundTransparency = 1
+			coinImg.Image = ICONS.Coin
+			coinImg.ScaleType = Enum.ScaleType.Fit
+			coinImg.AnchorPoint = Vector2.new(0.5, 0)
+			coinImg.Size = UDim2.fromOffset(40, 40)
+			coinImg.Position = UDim2.new(0.5, 0, 0, 7)
+			coinImg.ZIndex = 42
+			coinImg.Parent = t
 		else
-			t.reward.Text = "Free Rare Egg"
+			local icon = g.Kind == "Luck" and "LUCK" or "EGG"
+			label(t, { Text = icon, Size = UDim2.new(1, -16, 0, 38), Position = UDim2.fromOffset(8, 8), TextColor3 = g.Kind == "Luck" and GREEN or PINK, ZIndex = 42 })
 		end
-		local left = g.Minutes * 60 - elapsed
-		if claimed[i] then
-			t.status.Text = "CLAIMED"
-			t.status.TextColor3 = GREY
-			t.tile.BackgroundTransparency = 0.5
-			t.stroke.Color = INK
-		elseif left <= 0 then
-			ready += 1
-			t.status.Text = "CLAIM!"
-			t.status.TextColor3 = GREEN
-			t.tile.BackgroundTransparency = 0
-			t.stroke.Color = GOLD
+		local reward = label(t, { Text = "", Size = UDim2.new(1, -12, 0, 28), Position = UDim2.fromOffset(6, 50), ZIndex = 42 })
+		local status = label(t, { Text = "", Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, 86), ZIndex = 42 })
+		t.Activated:Connect(function()
+			ClaimGift:FireServer(i)
+		end)
+		pressFx(t)
+		giftTiles[i] = { tile = t, stroke = st, reward = reward, status = status, gift = g }
+	end
+	local function giftsClaimed(): { [number]: boolean }
+		local set = {}
+		for s in string.gmatch(player:GetAttribute("GiftsClaimed") or "", "[^,]+") do
+			local n = tonumber(s)
+			if n then
+				set[n] = true
+			end
+		end
+		return set
+	end
+	local function mmss(sec: number): string
+		sec = math.max(0, math.ceil(sec))
+		return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+	end
+	local giftCaption = (giftsBtn :: any).Caption :: TextLabel
+	local function refreshGifts()
+		local start = player:GetAttribute("GiftStart")
+		if not start then
+			return
+		end
+		local elapsed = workspace:GetServerTimeNow() - start
+		local claimed = giftsClaimed()
+		local ready, nextIn = 0, math.huge
+		local ips = player:GetAttribute("IncomePerSecond") or 0
+		local floorCoins = GameConfig.GiftCoinFloor * GameConfig.Multiplier(player:GetAttribute("Rebirths") or 0)
+		for i, t in giftTiles do
+			local g = t.gift
+			if g.Kind == "Coins" then
+				t.reward.Text = abbreviate(math.floor(math.max(floorCoins, ips * g.Seconds))) .. " coins"
+			elseif g.Kind == "Luck" then
+				t.reward.Text = "x2 Luck " .. g.LuckMinutes .. "m"
+			else
+				t.reward.Text = "Free Rare Egg"
+			end
+			local left = g.Minutes * 60 - elapsed
+			if claimed[i] then
+				t.status.Text = "CLAIMED"
+				t.status.TextColor3 = GREY
+				t.tile.BackgroundTransparency = 0.5
+				t.stroke.Color = INK
+			elseif left <= 0 then
+				ready += 1
+				t.status.Text = "CLAIM!"
+				t.status.TextColor3 = GREEN
+				t.tile.BackgroundTransparency = 0
+				t.stroke.Color = GOLD
+			else
+				nextIn = math.min(nextIn, left)
+				t.status.Text = mmss(left)
+				t.status.TextColor3 = WHITE
+				t.tile.BackgroundTransparency = 0
+				t.stroke.Color = INK
+			end
+		end
+		giftsDot.Visible = ready > 0
+		if ready > 0 then
+			giftCaption.Text = "CLAIM!"
+		elseif nextIn < math.huge then
+			giftCaption.Text = "GIFT " .. mmss(nextIn)
 		else
-			nextIn = math.min(nextIn, left)
-			t.status.Text = mmss(left)
-			t.status.TextColor3 = WHITE
-			t.tile.BackgroundTransparency = 0
-			t.stroke.Color = INK
+			giftCaption.Text = "GIFTS"
 		end
 	end
-	giftsDot.Visible = ready > 0
-	if ready > 0 then
-		giftCaption.Text = "CLAIM!"
-	elseif nextIn < math.huge then
-		giftCaption.Text = "GIFT " .. mmss(nextIn)
-	else
-		giftCaption.Text = "GIFTS"
-	end
-end
-task.spawn(function()
-	local wasReady = false
-	while gui.Parent do
+	task.spawn(function()
+		local wasReady = false
+		while gui.Parent do
+			refreshGifts()
+			-- little wiggle on the button when a new gift unlocks
+			if giftsDot.Visible and not wasReady then
+				bump(giftsBtn, 1.3)
+				sfx("Coin", 1.3)
+			end
+			wasReady = giftsDot.Visible
+			task.wait(1)
+		end
+	end)
+	player:GetAttributeChangedSignal("GiftsClaimed"):Connect(refreshGifts)
+	giftsBtn.Activated:Connect(function()
 		refreshGifts()
-		-- little wiggle on the button when a new gift unlocks
-		if giftsDot.Visible and not wasReady then
-			bump(giftsBtn, 1.3)
-			sfx("Coin", 1.3)
-		end
-		wasReady = giftsDot.Visible
-		task.wait(1)
-	end
-end)
-player:GetAttributeChangedSignal("GiftsClaimed"):Connect(refreshGifts)
-giftsBtn.Activated:Connect(function()
-	refreshGifts()
-	toggleModal(gifts)
-end)
+		toggleModal(gifts)
+	end)
+end
 
 ---------------------------------------------------------------- INDEX
-local index = modal("IndexPanel", 700, 560, "Frog Index", Color3.fromRGB(90, 200, 160))
-local indexTitle = (index :: any).Title :: TextLabel
--- scrolls once there are more egg rows than fit (one row of 6 per egg)
-local indexGrid = Instance.new("ScrollingFrame")
-indexGrid.Position = UDim2.fromOffset(20, 112)
-indexGrid.Size = UDim2.new(1, -40, 1, -124)
-indexGrid.BackgroundTransparency = 1
-indexGrid.BorderSizePixel = 0
-indexGrid.ScrollBarThickness = 6
-indexGrid.ScrollingDirection = Enum.ScrollingDirection.Y
-indexGrid.AutomaticCanvasSize = Enum.AutomaticSize.Y
-indexGrid.CanvasSize = UDim2.new()
-indexGrid.Parent = index
-local ig = Instance.new("UIGridLayout")
-ig.CellSize = UDim2.fromOffset(104, 150)
-ig.CellPadding = UDim2.fromOffset(7, 8)
-ig.SortOrder = Enum.SortOrder.LayoutOrder
-ig.Parent = indexGrid
-local indexDirty = true
-local seenIndexCount = -1
-local indexMut = 0 -- which mutation tab is showing (0 = normal frogs)
-local function indexSet(): { [number]: boolean }
-	local t = {}
-	for c in string.gmatch(player:GetAttribute("Index") or "", "[^,]+") do
-		local n = tonumber(c)
-		if n then
-			t[n] = true
-		end
-	end
-	return t
-end
-local function buildIndex()
-	indexDirty = false
-	for _, c in indexGrid:GetChildren() do
-		if c:IsA("GuiObject") then
-			c:Destroy()
-		end
-	end
-	local have = indexSet()
-	local entries = GameConfig.IndexEntries()
-	local found = 0
-	-- one row per egg, one column per rarity tier; tiers an egg can't roll get an empty slot
-	local present: { [number]: boolean } = {}
-	for _, code in entries do
-		local e, t = GameConfig.Decode(code)
-		present[(e - 1) * 6 + t] = true
-	end
-	for slot = 1, #GameConfig.Eggs * 6 do
-		if not present[slot] then
-			local gap = Instance.new("Frame")
-			gap.BackgroundTransparency = 1
-			gap.LayoutOrder = slot
-			gap.Parent = indexGrid
-		end
-	end
-	for _, baseCode in entries do
-		local e, t = GameConfig.Decode(baseCode)
-		local code = GameConfig.Encode(e, t, indexMut)
-		local owned = have[code] == true
-		if owned then
-			found += 1
-		end
-		local cell = Instance.new("Frame")
-		cell.LayoutOrder = (e - 1) * 6 + t
-		cell.BackgroundColor3 = owned and Color3.fromRGB(70, 55, 100) or Color3.fromRGB(40, 32, 55)
-		corner(cell, 12)
-		stroke(cell, owned and GameConfig.Rarities[t].Color or INK, 3)
-		local v = Instance.new("ViewportFrame")
-		v.Size = UDim2.new(1, -8, 0, 108)
-		v.Position = UDim2.fromOffset(4, 4)
-		v.BackgroundTransparency = 1
-		v.Ambient = Color3.fromRGB(200, 200, 200)
-		v.LightDirection = Vector3.new(-1, -1.4, 1)
-		v.Parent = cell
-		local cam = Instance.new("Camera")
-		cam.FieldOfView = 40
-		cam.Parent = v
-		v.CurrentCamera = cam
-		local m = owned and UnitVisuals.Build(code) or UnitVisuals.BuildSilhouette(code)
-		local cf, size = m:GetBoundingBox()
-		m.Parent = v
-		cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(size.X * 0.3, size.Y * 0.2, -math.max(size.X, size.Y, size.Z) * 2.2), cf.Position)
-		label(cell, {
-			Text = owned and GameConfig.UnitName(code) or "???",
-			Size = UDim2.new(1, -8, 0, 32),
-			Position = UDim2.new(0, 4, 1, -36),
-			TextColor3 = owned and GameConfig.Rarities[t].Color or GREY,
-			TextWrapped = true,
-		})
-		if not owned and (player:GetAttribute("Rebirths") or 0) < GameConfig.Eggs[e].RequiredRebirths then
-			label(cell, { Text = "R" .. GameConfig.Eggs[e].RequiredRebirths, Size = UDim2.fromOffset(40, 24), Position = UDim2.fromOffset(6, 6), TextColor3 = GREY })
-		end
-		cell.Parent = indexGrid
-	end
-	local mu = GameConfig.Mutations[indexMut]
-	if mu then
-		indexTitle.Text = string.format("%s Index  %d/%d   (x%d value)", mu.Name, found, #entries, mu.Mult)
-	else
-		indexTitle.Text = string.format("Frog Index  %d/%d   (+%d%% coins)", found, #entries, math.floor(found * GameConfig.IndexBonusPerEntry * 100 + 0.5))
-	end
-	zify(indexGrid, 42)
-end
--- tabs: Normal / Shiny / Crystal / Glitch
+local refreshIndexDot: () -> () -- assigned inside the scoped block below
 do
-	local tabs = Instance.new("Frame")
-	tabs.Name = "MutationTabs"
-	tabs.BackgroundTransparency = 1
-	tabs.Position = UDim2.fromOffset(20, 62)
-	tabs.Size = UDim2.new(1, -40, 0, 42)
-	tabs.Parent = index
-	local tl = Instance.new("UIListLayout")
-	tl.FillDirection = Enum.FillDirection.Horizontal
-	tl.Padding = UDim.new(0, 8)
-	tl.SortOrder = Enum.SortOrder.LayoutOrder
-	tl.Parent = tabs
-	local list = { { 0, "Normal", Color3.fromRGB(90, 200, 160) } }
-	for i, mu in GameConfig.Mutations do
-		table.insert(list, { i, mu.Name, mu.Color })
-	end
-	local tabStrokes: { [number]: UIStroke } = {}
-	local function paint()
-		for i, s in tabStrokes do
-			s.Color = if i == indexMut then WHITE else INK
-			s.Thickness = if i == indexMut then 4 else 3
-		end
-	end
-	for order, t in list do
-		local b = button(tabs, "Tab" .. t[2], t[2], t[3], UDim2.fromOffset(150, 42))
-		b.LayoutOrder = order
-		tabStrokes[t[1]] = b:FindFirstChildOfClass("UIStroke") :: UIStroke
-		b.Activated:Connect(function()
-			if indexMut ~= t[1] then
-				indexMut = t[1]
-				paint()
-				buildIndex()
+	local index = modal("IndexPanel", 700, 560, "Frog Index", Color3.fromRGB(90, 200, 160))
+	local indexTitle = (index :: any).Title :: TextLabel
+	-- scrolls once there are more egg rows than fit (one row of 6 per egg)
+	local indexGrid = Instance.new("ScrollingFrame")
+	indexGrid.Position = UDim2.fromOffset(20, 112)
+	indexGrid.Size = UDim2.new(1, -40, 1, -124)
+	indexGrid.BackgroundTransparency = 1
+	indexGrid.BorderSizePixel = 0
+	indexGrid.ScrollBarThickness = 6
+	indexGrid.ScrollingDirection = Enum.ScrollingDirection.Y
+	indexGrid.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	indexGrid.CanvasSize = UDim2.new()
+	indexGrid.Parent = index
+	local ig = Instance.new("UIGridLayout")
+	ig.CellSize = UDim2.fromOffset(104, 150)
+	ig.CellPadding = UDim2.fromOffset(7, 8)
+	ig.SortOrder = Enum.SortOrder.LayoutOrder
+	ig.Parent = indexGrid
+	local indexDirty = true
+	local seenIndexCount = -1
+	local indexMut = 0 -- which mutation tab is showing (0 = normal frogs)
+	local function indexSet(): { [number]: boolean }
+		local t = {}
+		for c in string.gmatch(player:GetAttribute("Index") or "", "[^,]+") do
+			local n = tonumber(c)
+			if n then
+				t[n] = true
 			end
-		end)
-	end
-	paint()
-end
-
-local function refreshIndexDot()
-	local n = player:GetAttribute("IndexCount") or 0
-	if seenIndexCount < 0 then
-		seenIndexCount = n
-	end
-	indexDot.Visible = n > seenIndexCount
-end
-player:GetAttributeChangedSignal("Index"):Connect(function()
-	indexDirty = true
-	if openModal == index then
-		buildIndex()
-	end
-end)
-player:GetAttributeChangedSignal("IndexCount"):Connect(refreshIndexDot)
-indexBtn.Activated:Connect(function()
-	if indexDirty then
-		buildIndex()
-	end
-	seenIndexCount = player:GetAttribute("IndexCount") or 0
-	refreshIndexDot()
-	toggleModal(index)
-end)
-
----------------------------------------------------------------- SETTINGS
-local settings = modal("SettingsPanel", 440, 360, "Options", Color3.fromRGB(150, 160, 190))
-local settingRows: { [string]: TextButton } = {}
-for i, def in { { "Music", "Music" }, { "Sfx", "Sound effects" }, { "LowFx", "Low graphics" }, { "FastHatch", "Fast / Skip Hatch" } } do
-	local key, text = def[1], def[2]
-	label(settings, { Text = text, Size = UDim2.fromOffset(240, 44), Position = UDim2.fromOffset(24, 68 + (i - 1) * 68), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 41 })
-	local t = button(settings, key, "ON", GREEN, UDim2.fromOffset(120, 50))
-	t.Position = UDim2.fromOffset(296, 64 + (i - 1) * 68)
-	t.ZIndex = 41;
-	(t :: any).Title.ZIndex = 42
-	settingRows[key] = t
-	t.Activated:Connect(function()
-		local cur = player:GetAttribute("Setting" .. key)
-		if key == "LowFx" or key == "FastHatch" then
-			cur = cur == true
-		else
-			cur = cur ~= false
 		end
-		SetSetting:FireServer(key, not cur)
+		return t
+	end
+	local function buildIndex()
+		indexDirty = false
+		for _, c in indexGrid:GetChildren() do
+			if c:IsA("GuiObject") then
+				c:Destroy()
+			end
+		end
+		local have = indexSet()
+		local entries = GameConfig.IndexEntries()
+		local found = 0
+		-- one row per egg, one column per rarity tier; tiers an egg can't roll get an empty slot
+		local present: { [number]: boolean } = {}
+		for _, code in entries do
+			local e, t = GameConfig.Decode(code)
+			present[(e - 1) * 6 + t] = true
+		end
+		for slot = 1, #GameConfig.Eggs * 6 do
+			if not present[slot] then
+				local gap = Instance.new("Frame")
+				gap.BackgroundTransparency = 1
+				gap.LayoutOrder = slot
+				gap.Parent = indexGrid
+			end
+		end
+		for _, baseCode in entries do
+			local e, t = GameConfig.Decode(baseCode)
+			local code = GameConfig.Encode(e, t, indexMut)
+			local owned = have[code] == true
+			if owned then
+				found += 1
+			end
+			local cell = Instance.new("Frame")
+			cell.LayoutOrder = (e - 1) * 6 + t
+			cell.BackgroundColor3 = owned and Color3.fromRGB(70, 55, 100) or Color3.fromRGB(40, 32, 55)
+			corner(cell, 12)
+			stroke(cell, owned and GameConfig.Rarities[t].Color or INK, 3)
+			local v = Instance.new("ViewportFrame")
+			v.Size = UDim2.new(1, -8, 0, 108)
+			v.Position = UDim2.fromOffset(4, 4)
+			v.BackgroundTransparency = 1
+			v.Ambient = Color3.fromRGB(200, 200, 200)
+			v.LightDirection = Vector3.new(-1, -1.4, 1)
+			v.Parent = cell
+			local cam = Instance.new("Camera")
+			cam.FieldOfView = 40
+			cam.Parent = v
+			v.CurrentCamera = cam
+			local m = owned and UnitVisuals.Build(code) or UnitVisuals.BuildSilhouette(code)
+			local cf, size = m:GetBoundingBox()
+			m.Parent = v
+			cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(size.X * 0.3, size.Y * 0.2, -math.max(size.X, size.Y, size.Z) * 2.2), cf.Position)
+			label(cell, {
+				Text = owned and GameConfig.UnitName(code) or "???",
+				Size = UDim2.new(1, -8, 0, 32),
+				Position = UDim2.new(0, 4, 1, -36),
+				TextColor3 = owned and GameConfig.Rarities[t].Color or GREY,
+				TextWrapped = true,
+			})
+			if not owned and (player:GetAttribute("Rebirths") or 0) < GameConfig.Eggs[e].RequiredRebirths then
+				label(cell, { Text = "R" .. GameConfig.Eggs[e].RequiredRebirths, Size = UDim2.fromOffset(40, 24), Position = UDim2.fromOffset(6, 6), TextColor3 = GREY })
+			end
+			cell.Parent = indexGrid
+		end
+		local mu = GameConfig.Mutations[indexMut]
+		if mu then
+			indexTitle.Text = string.format("%s Index  %d/%d   (x%d value)", mu.Name, found, #entries, mu.Mult)
+		else
+			indexTitle.Text = string.format("Frog Index  %d/%d   (+%d%% coins)", found, #entries, math.floor(found * GameConfig.IndexBonusPerEntry * 100 + 0.5))
+		end
+		zify(indexGrid, 42)
+	end
+	-- tabs: Normal / Shiny / Crystal / Glitch
+	do
+		local tabs = Instance.new("Frame")
+		tabs.Name = "MutationTabs"
+		tabs.BackgroundTransparency = 1
+		tabs.Position = UDim2.fromOffset(20, 62)
+		tabs.Size = UDim2.new(1, -40, 0, 42)
+		tabs.Parent = index
+		local tl = Instance.new("UIListLayout")
+		tl.FillDirection = Enum.FillDirection.Horizontal
+		tl.Padding = UDim.new(0, 8)
+		tl.SortOrder = Enum.SortOrder.LayoutOrder
+		tl.Parent = tabs
+		local list = { { 0, "Normal", Color3.fromRGB(90, 200, 160) } }
+		for i, mu in GameConfig.Mutations do
+			table.insert(list, { i, mu.Name, mu.Color })
+		end
+		local tabStrokes: { [number]: UIStroke } = {}
+		local function paint()
+			for i, s in tabStrokes do
+				s.Color = if i == indexMut then WHITE else INK
+				s.Thickness = if i == indexMut then 4 else 3
+			end
+		end
+		for order, t in list do
+			local b = button(tabs, "Tab" .. t[2], t[2], t[3], UDim2.fromOffset(150, 42))
+			b.LayoutOrder = order
+			tabStrokes[t[1]] = b:FindFirstChildOfClass("UIStroke") :: UIStroke
+			b.Activated:Connect(function()
+				if indexMut ~= t[1] then
+					indexMut = t[1]
+					paint()
+					buildIndex()
+				end
+			end)
+		end
+		paint()
+	end
+
+	function refreshIndexDot()
+		local n = player:GetAttribute("IndexCount") or 0
+		if seenIndexCount < 0 then
+			seenIndexCount = n
+		end
+		indexDot.Visible = n > seenIndexCount
+	end
+	player:GetAttributeChangedSignal("Index"):Connect(function()
+		indexDirty = true
+		if openModal == index then
+			buildIndex()
+		end
+	end)
+	player:GetAttributeChangedSignal("IndexCount"):Connect(refreshIndexDot)
+	indexBtn.Activated:Connect(function()
+		if indexDirty then
+			buildIndex()
+		end
+		seenIndexCount = player:GetAttribute("IndexCount") or 0
+		refreshIndexDot()
+		toggleModal(index)
 	end)
 end
-local function refreshSettings()
-	for key, b in settingRows do
-		local v = player:GetAttribute("Setting" .. key)
-		local on = if (key == "LowFx" or key == "FastHatch") then v == true else v ~= false;
-		(b :: any).Title.Text = on and "ON" or "OFF"
-		b.BackgroundColor3 = on and GREEN or GREY
+
+---------------------------------------------------------------- SETTINGS
+do
+	local settings = modal("SettingsPanel", 440, 360, "Options", Color3.fromRGB(150, 160, 190))
+	local settingRows: { [string]: TextButton } = {}
+	for i, def in { { "Music", "Music" }, { "Sfx", "Sound effects" }, { "LowFx", "Low graphics" }, { "FastHatch", "Fast / Skip Hatch" } } do
+		local key, text = def[1], def[2]
+		label(settings, { Text = text, Size = UDim2.fromOffset(240, 44), Position = UDim2.fromOffset(24, 68 + (i - 1) * 68), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 41 })
+		local t = button(settings, key, "ON", GREEN, UDim2.fromOffset(120, 50))
+		t.Position = UDim2.fromOffset(296, 64 + (i - 1) * 68)
+		t.ZIndex = 41;
+		(t :: any).Title.ZIndex = 42
+		settingRows[key] = t
+		t.Activated:Connect(function()
+			local cur = player:GetAttribute("Setting" .. key)
+			if key == "LowFx" or key == "FastHatch" then
+				cur = cur == true
+			else
+				cur = cur ~= false
+			end
+			SetSetting:FireServer(key, not cur)
+		end)
 	end
-	applyAudioSettings()
+	local function refreshSettings()
+		for key, b in settingRows do
+			local v = player:GetAttribute("Setting" .. key)
+			local on = if (key == "LowFx" or key == "FastHatch") then v == true else v ~= false;
+			(b :: any).Title.Text = on and "ON" or "OFF"
+			b.BackgroundColor3 = on and GREEN or GREY
+		end
+		applyAudioSettings()
+	end
+	for _, k in { "SettingMusic", "SettingSfx", "SettingLowFx", "SettingFastHatch" } do
+		player:GetAttributeChangedSignal(k):Connect(refreshSettings)
+	end
+	refreshSettings()
+	settingsBtn.Activated:Connect(function()
+		toggleModal(settings)
+	end)
 end
-for _, k in { "SettingMusic", "SettingSfx", "SettingLowFx", "SettingFastHatch" } do
-	player:GetAttributeChangedSignal(k):Connect(refreshSettings)
-end
-refreshSettings()
-settingsBtn.Activated:Connect(function()
-	toggleModal(settings)
-end)
 
 ---------------------------------------------------------------- WELCOME BACK + REBIRTH CONFIRM
 local welcome = modal("WelcomePanel", 480, 270, "Welcome back!", GOLD)

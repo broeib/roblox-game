@@ -118,11 +118,14 @@ local function key(player: Player): string
 end
 
 -- Legacy saves are the profile itself. New saves are { Lock, Data }.
+-- A pre-lock server that loads a new save treats the whole record as a profile, fills in
+-- defaults and writes it back, leaving stale top-level fields beside the real Data. A real
+-- legacy profile never has a Data table, so Data always wins.
 local function split(stored: any): (any?, any?)
 	if type(stored) ~= "table" then
 		return nil, nil
 	end
-	if stored.Coins == nil and type(stored.Data) == "table" then
+	if type(stored.Data) == "table" then
 		return stored.Data, stored.Lock
 	end
 	return stored, nil
