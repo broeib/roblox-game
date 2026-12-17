@@ -184,8 +184,10 @@ local function spawnPearl(plot: Model, unit: Model, value: number, tier: number)
 	pearl.Name = "Pearl"
 	pearl.Shape = Enum.PartType.Ball
 	pearl.Size = Vector3.new(0.9, 0.9, 0.9)
-	pearl.Material = Enum.Material.Neon
-	pearl.Color = GameConfig.Rarities[tier].Color:Lerp(Color3.new(1, 1, 1), 0.35)
+	-- glossy, not Neon: Neon pearls bloomed into featureless white orbs all over the plots
+	pearl.Material = Enum.Material.SmoothPlastic
+	pearl.Reflectance = 0.3
+	pearl.Color = GameConfig.Rarities[tier].Color:Lerp(Color3.new(1, 1, 1), 0.2)
 	pearl.Anchored = true
 	pearl.CanCollide = false
 	pearl.CanQuery = false

@@ -213,7 +213,7 @@ local function refreshGates()
 				if rebirths < area.RequiredRebirths then
 					prompt.ActionText = string.format("Rebirth %d to open", area.RequiredRebirths)
 				else
-					prompt.ActionText = string.format("Open for $%s", abbreviate(area.UnlockCost))
+					prompt.ActionText = string.format("Open for %s coins", abbreviate(area.UnlockCost))
 				end
 				prompt.ObjectText = area.Name
 			end

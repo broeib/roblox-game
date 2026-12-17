@@ -132,62 +132,72 @@ local function addAccessories(m: Model, eggIndex: number, tier: number, isMesh: 
 	if fam.Stars then
 		particles(root, "Stars", "rbxassetid://101390933957800", Color3.fromRGB(255, 255, 255), 6, 0.2, 1)
 	end
-	-- Highlight: rarity outline (Rare+), and on meshes the egg family is shown as a soft fill
-	if tier >= 3 or (isMesh and fam.Glow) then
+	-- Highlight: rarity outline (Epic+), and on meshes the egg family is shown as a soft fill.
+	-- Rare frogs rely on sparkles + their tag: outlines on every Rare made crowded plots look noisy
+	-- and burned through the engine's ~31-highlight budget. WorldFX enables only the nearest ones.
+	if tier >= 4 or (isMesh and fam.Glow) then
 		local h = Instance.new("Highlight")
 		h.Name = "RarityGlow"
-		h.OutlineColor = tier >= 3 and rarity.Color or (fam.Glow :: Color3)
+		h.OutlineColor = tier >= 4 and rarity.Color or (fam.Glow :: Color3)
 		h.FillColor = fam.Glow or rarity.Color
-		h.FillTransparency = (isMesh and fam.Glow) and 0.75 or (tier >= 6 and 0.8 or 1)
-		h.OutlineTransparency = tier >= 3 and 0 or 0.6
+		h.FillTransparency = (isMesh and fam.Glow) and 0.82 or (tier >= 6 and 0.85 or 1)
+		h.OutlineTransparency = tier >= 4 and 0.15 or 0.65
 		h.DepthMode = Enum.HighlightDepthMode.Occluded
 		h.Parent = m
 	end
-	if tier == 4 or tier >= 6 then -- halo
-		local halo = mkPart({ Name = "Halo", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.15, 2.2, 2.2), Material = Enum.Material.Neon, Color = tier >= 6 and Color3.fromRGB(255, 240, 160) or rarity.Color, CFrame = CFrame.new(center.X, topY + 0.6, center.Z) * CFrame.Angles(0, 0, math.rad(90)) }, fx)
-		halo.Transparency = 0.15
+	-- crown sits ON the head (band sunk slightly into the top of the bounds) instead of floating
+	local crownY = topY - 0.12
+	if tier == 4 or tier >= 6 then -- halo (Secret: floats just above the crown spikes)
+		local haloY = if tier >= 6 then crownY + 1.25 else topY + 0.45
+		local halo = mkPart({ Name = "Halo", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.15, 2.2, 2.2), Material = Enum.Material.SmoothPlastic, Color = tier >= 6 and Color3.fromRGB(255, 236, 150) or rarity.Color, CastShadow = false, CFrame = CFrame.new(center.X, haloY, center.Z) * CFrame.Angles(0, 0, math.rad(90)) }, fx)
+		halo.Transparency = 0.2
 	end
 	if tier >= 5 then -- crown
 		local gold = Color3.fromRGB(255, 205, 50)
-		local crownY = topY + (tier >= 6 and 1.2 or 0.3)
 		mkPart({ Name = "CrownBand", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.45, 1.5, 1.5), Material = Enum.Material.Metal, Color = gold, CFrame = CFrame.new(center.X, crownY, center.Z) * CFrame.Angles(0, 0, math.rad(90)) }, fx)
 		for i = 0, 4 do
 			local a = math.rad(i * 72)
 			mkPart({ Name = "CrownSpike", Size = Vector3.new(0.25, 0.55, 0.25), Material = Enum.Material.Metal, Color = gold, CFrame = CFrame.new(center.X + math.cos(a) * 0.62, crownY + 0.45, center.Z + math.sin(a) * 0.62) }, fx)
 		end
-		mkPart({ Name = "CrownGem", Shape = Enum.PartType.Ball, Size = Vector3.new(0.3, 0.3, 0.3), Material = Enum.Material.Neon, Color = rarity.Color, CFrame = CFrame.new(center.X, crownY + 0.1, center.Z - 0.75) }, fx)
+		mkPart({ Name = "CrownGem", Shape = Enum.PartType.Ball, Size = Vector3.new(0.3, 0.3, 0.3), Material = Enum.Material.SmoothPlastic, Color = rarity.Color, CFrame = CFrame.new(center.X, crownY + 0.1, center.Z - 0.75) }, fx)
+		-- soft rim light only: brighter lights blew the mascot's glossy eyes out to white blobs under bloom
 		local light = Instance.new("PointLight")
 		light.Color = rarity.Color
-		light.Range = tier >= 6 and 14 or 9
-		light.Brightness = tier >= 6 and 3 or 1.5
+		light.Range = tier >= 6 and 9 or 7
+		light.Brightness = tier >= 6 and 0.7 or 0.45
 		light.Parent = root
 	end
 
-	-- name tag (Rare+ or any mutation), sized in studs so tags shrink with distance instead of piling up
+	-- name tag (Rare+ or any mutation). Fixed pixel size so every tag reads the same; WorldFX hides
+	-- tags that would overlap a nearer tag or the HUD, so a crowded plot never piles labels up.
 	local mutDef = GameConfig.Mutations[mut]
 	if tier < 3 and not mutDef then
 		return
 	end
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Tag"
-	bb.Size = UDim2.fromScale(4.2, 0.95)
-	bb.StudsOffsetWorldSpace = Vector3.new(0, size.Y / 2 + (tier >= 5 and 2.4 or 1.0), 0)
-	bb.MaxDistance = 34
+	bb.Size = UDim2.fromOffset(150, 30)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, size.Y / 2 + (tier >= 6 and 2.6 or (tier >= 5 and 1.4 or 0.9)), 0)
+	bb.MaxDistance = 40
 	bb.LightInfluence = 0
 	bb.Parent = root
 	-- dark pill behind the text so overlapping tags stay legible
 	local tl = Instance.new("TextLabel")
 	tl.Size = UDim2.fromScale(1, 1)
 	tl.BackgroundColor3 = Color3.fromRGB(40, 28, 56)
-	tl.BackgroundTransparency = 0.3
+	tl.BackgroundTransparency = 0.12
 	tl.Font = Enum.Font.FredokaOne
 	tl.TextScaled = true
 	tl.Text = (if mutDef then mutDef.Name .. " " else "") .. GameConfig.Eggs[eggIndex].Prefix .. rarity.Name
 	tl.TextColor3 = if mutDef then mutDef.Color else rarity.Color
 	if mutDef then
-		bb.Size = UDim2.fromScale(5.4, 0.95)
+		bb.Size = UDim2.fromOffset(190, 30)
 	end
-	tl.TextStrokeTransparency = 0.4
+	tl.TextStrokeTransparency = 1
+	local ts = Instance.new("UIStroke")
+	ts.Thickness = 1.5
+	ts.Color = Color3.fromRGB(25, 15, 35)
+	ts.Parent = tl
 	local uc = Instance.new("UICorner")
 	uc.CornerRadius = UDim.new(0.5, 0)
 	uc.Parent = tl
@@ -243,8 +253,8 @@ local function applyMutation(m: Model, mut: number, isMesh: boolean)
 		local l = Instance.new("PointLight")
 		l.Name = "MutationLight"
 		l.Color = def.Color
-		l.Range = if mut == 1 then 6 else 8
-		l.Brightness = if mut == 1 then 0.8 else 1.2
+		l.Range = 6
+		l.Brightness = if mut == 1 then 0.4 else 0.6
 		l.Parent = root
 	end
 end

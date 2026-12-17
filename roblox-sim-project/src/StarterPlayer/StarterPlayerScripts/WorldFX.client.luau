@@ -1,5 +1,6 @@
 -- Mochi Frogs client-side world juice: frog hops, pearl bob + fly-to-player, spinning eggs,
--- per-player pedestal signs, quest guide beam, sell-ring pulse. Purely cosmetic (server stays authoritative).
+-- per-player pedestal signs, quest guide beam, sell-ring pulse, camera-aware frog fading, highlight
+-- budget and floating-label declutter. Purely cosmetic (server stays authoritative).
 -- Every part is remembered at its server CFrame and moved with workspace:BulkMoveTo, so it is
 -- streaming-safe (parts that stream in later are picked up via DescendantAdded).
 local Players = game:GetService("Players")
@@ -7,6 +8,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
+local COIN_ICON = "rbxassetid://125792202413001" -- same painted frog coin as the HUD
 local Notify = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Notify") :: RemoteEvent
 
 local player = Players.LocalPlayer
@@ -175,6 +177,29 @@ for i in GameConfig.Eggs do
 	task.spawn(bindEgg, i)
 end
 
+-- frog-coin icon hugging the left edge of a centred, TextScaled price label
+local function coinIconFor(price: TextLabel): ImageLabel
+	local icon = price:FindFirstChild("CoinIcon") :: ImageLabel?
+	if icon then
+		return icon
+	end
+	local img = Instance.new("ImageLabel")
+	img.Name = "CoinIcon"
+	img.Image = COIN_ICON
+	img.BackgroundTransparency = 1
+	img.ScaleType = Enum.ScaleType.Fit
+	img.SizeConstraint = Enum.SizeConstraint.RelativeYY
+	img.Size = UDim2.fromScale(1, 1)
+	img.AnchorPoint = Vector2.new(1, 0.5)
+	img.Parent = price
+	local function place()
+		img.Position = UDim2.new(0.5, -price.TextBounds.X / 2 - 4, 0.5, 0)
+	end
+	price:GetPropertyChangedSignal("TextBounds"):Connect(place)
+	place()
+	return img
+end
+
 local function refreshSigns()
 	local rebirths = player:GetAttribute("Rebirths") or 0
 	local coins = player:GetAttribute("Coins") or 0
@@ -193,16 +218,18 @@ local function refreshSigns()
 			locked = locked or gateShut
 			local cost = player:GetAttribute("EggPrice" .. i) or def.BasePrice
 			if price then
+				local icon = coinIconFor(price)
 				if locked then
 					price.Text = "LOCKED - " .. lockText
 					price.TextColor3 = Color3.fromRGB(200, 195, 210)
 				else
-					price.Text = "$" .. abbreviate(cost)
+					price.Text = abbreviate(cost)
 					price.TextColor3 = coins >= cost and Color3.fromRGB(120, 255, 130) or Color3.fromRGB(255, 215, 60)
 				end
+				icon.Visible = not locked
 			end
 			if prompt then
-				prompt.ActionText = locked and (lockText .. " to unlock") or ("Buy  $" .. abbreviate(cost))
+				prompt.ActionText = locked and (lockText .. " to unlock") or ("Buy for " .. abbreviate(cost) .. " coins")
 			end
 		end
 	end
@@ -340,6 +367,200 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 	end
 end)
 
+---------------------------------------------------------------- camera-aware frog fading
+-- Frogs are CanQuery=false (so they never block clicks), which also means the camera's popper
+-- ignores them: a big frog could sit right in front of the lens and fill the screen. Fade any frog
+-- (plot frogs, the hub statue, everyone's buddies) that is very near the camera or between the
+-- camera and your character.
+type FadeInfo = { parts: { BasePart }, extras: { Instance }, radius: number, offset: Vector3, alpha: number }
+local fadeInfo: { [Model]: FadeInfo } = {}
+local function infoFor(m: Model): FadeInfo
+	local f = fadeInfo[m]
+	if f then
+		return f
+	end
+	local parts, extras = {}, {}
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(parts, d)
+		elseif d:IsA("Highlight") or d:IsA("BillboardGui") then
+			table.insert(extras, d)
+		end
+	end
+	local bbCf, size = m:GetBoundingBox()
+	f = { parts = parts, extras = extras, radius = math.max(size.X, size.Y, size.Z) * 0.5, offset = bbCf.Position - m:GetPivot().Position, alpha = 0 }
+	fadeInfo[m] = f
+	m.Destroying:Connect(function()
+		fadeInfo[m] = nil
+	end)
+	return f
+end
+local function setFade(m: Model, f: FadeInfo, alpha: number)
+	if math.abs(f.alpha - alpha) < 0.02 then
+		return
+	end
+	f.alpha = alpha
+	for _, p in f.parts do
+		p.LocalTransparencyModifier = alpha
+	end
+end
+-- distance from point p to segment a-b
+local function segDist(p: Vector3, a: Vector3, b: Vector3): number
+	local ab = b - a
+	local t = math.clamp((p - a):Dot(ab) / math.max(ab:Dot(ab), 1e-4), 0, 1)
+	return (a + ab * t - p).Magnitude
+end
+local function fadeFor(center: Vector3, radius: number, camPos: Vector3, head: Vector3?): number
+	local d = (center - camPos).Magnitude - radius
+	local a = math.clamp(1 - (d - 1) / 5, 0, 1) * 0.9 -- fully ~invisible within 1 stud of the lens
+	if head then
+		local toHead = (head - camPos).Magnitude
+		if (center - camPos).Magnitude < toHead and segDist(center, camPos, head) < radius * 0.85 then
+			a = math.max(a, 0.65)
+		end
+	end
+	return a
+end
+
+---------------------------------------------------------------- floating label declutter
+-- Every frame-group of world labels (pet tags, egg signs, the SELL sign) is ranked nearest-first;
+-- a label is hidden if it would overlap a nearer label or sit under the HUD.
+local hud: ScreenGui? = nil
+task.spawn(function()
+	hud = player:WaitForChild("PlayerGui"):WaitForChild("MochiHud", 60) :: ScreenGui?
+end)
+local HUD_BLOCKERS = { "TopBar", "StatLine", "QuestCard", "LeftColumn", "RightColumn" }
+type Label = { bb: BillboardGui, priority: number }
+local labels: { [BillboardGui]: Label } = {}
+local function trackLabel(bb: Instance, priority: number)
+	if bb:IsA("BillboardGui") and not labels[bb] then
+		labels[bb] = { bb = bb, priority = priority }
+		bb.Destroying:Connect(function()
+			labels[bb] = nil
+		end)
+	end
+end
+local function labelWorldPos(bb: BillboardGui): Vector3?
+	local a = bb.Adornee or bb.Parent
+	local pos: Vector3
+	if a and a:IsA("BasePart") then
+		pos = a.Position
+	elseif a and a:IsA("Attachment") then
+		pos = a.WorldPosition
+	else
+		return nil
+	end
+	return pos + bb.StudsOffsetWorldSpace + Vector3.new(0, bb.StudsOffset.Y, 0)
+end
+local function overlaps(a: Rect, b: Rect): boolean
+	return a.Min.X < b.Max.X and b.Min.X < a.Max.X and a.Min.Y < b.Max.Y and b.Min.Y < a.Max.Y
+end
+-- fraction of rect a covered by rect b
+local function coverage(a: Rect, b: Rect): number
+	local w = math.min(a.Max.X, b.Max.X) - math.max(a.Min.X, b.Min.X)
+	local h = math.min(a.Max.Y, b.Max.Y) - math.max(a.Min.Y, b.Min.Y)
+	if w <= 0 or h <= 0 then
+		return 0
+	end
+	return (w * h) / math.max(a.Width * a.Height, 1)
+end
+type Cand = { bb: BillboardGui, rect: Rect, depth: number, priority: number }
+local function declutter(cam: Camera)
+	local vp = cam.ViewportSize
+	local focal = vp.Y / 2 / math.tan(math.rad(cam.FieldOfView) / 2)
+	local camPos = cam.CFrame.Position
+	-- HUD rects in GUI space (below the top-bar inset), matching WorldToScreenPoint below
+	local blockers: { Rect } = {}
+	local guiRoot = hud
+	if guiRoot and guiRoot.Parent then
+		for _, n in HUD_BLOCKERS do
+			local o = guiRoot:FindFirstChild(n) :: GuiObject?
+			if o and o.Visible then
+				local p = o.AbsolutePosition
+				table.insert(blockers, Rect.new(p - Vector2.new(6, 6), p + o.AbsoluteSize + Vector2.new(6, 6)))
+			end
+		end
+	end
+	local cands: { Cand } = {}
+	for bb, l in labels do
+		local wp = labelWorldPos(bb)
+		local model = bb:FindFirstAncestorOfClass("Model")
+		local faded = model and fadeInfo[model] and fadeInfo[model].alpha > 0.3
+		if not wp or faded then
+			bb.Enabled = false
+			continue
+		end
+		local dist = (wp - camPos).Magnitude
+		local sp, onScreen = cam:WorldToScreenPoint(wp)
+		if not onScreen or sp.Z <= 0 or dist > bb.MaxDistance then
+			bb.Enabled = false
+			continue
+		end
+		local w = bb.Size.X.Offset + bb.Size.X.Scale * focal / sp.Z
+		local h = bb.Size.Y.Offset + bb.Size.Y.Scale * focal / sp.Z
+		local c = Vector2.new(sp.X, sp.Y)
+		local half = Vector2.new(w, h) / 2
+		table.insert(cands, { bb = bb, rect = Rect.new(c - half, c + half), depth = sp.Z, priority = l.priority })
+	end
+	table.sort(cands, function(a, b)
+		if a.priority ~= b.priority then
+			return a.priority > b.priority
+		end
+		return a.depth < b.depth
+	end)
+	local placed: { Rect } = {}
+	for _, c in cands do
+		local ok = true
+		for _, r in blockers do
+			if coverage(c.rect, r) > 0.1 then -- tucked under the HUD
+				ok = false
+				break
+			end
+		end
+		if ok then
+			for _, r in placed do
+				if overlaps(c.rect, r) then
+					ok = false
+					break
+				end
+			end
+		end
+		c.bb.Enabled = ok
+		if ok then
+			table.insert(placed, c.rect)
+		end
+	end
+end
+
+-- register labels: egg signs, the SELL sign, and every frog tag (plots stream in/out)
+for i in GameConfig.Eggs do
+	task.spawn(function()
+		local folder = workspace:WaitForChild(GameConfig.Eggs[i].Pedestal, 60)
+		local display = folder and folder:WaitForChild("EggDisplay", 60)
+		local sign = display and display:WaitForChild("Sign", 60)
+		if sign then
+			trackLabel(sign, 2)
+		end
+	end)
+end
+task.spawn(function()
+	local zone = workspace:WaitForChild("SellRing"):WaitForChild("SellZone", 60)
+	local bb = zone and zone:FindFirstChildOfClass("BillboardGui")
+	if bb then
+		trackLabel(bb, 3)
+	end
+end)
+Plots.DescendantAdded:Connect(function(d)
+	if d:IsA("BillboardGui") and d.Name == "Tag" then
+		trackLabel(d, 1)
+	end
+end)
+for _, d in Plots:GetDescendants() do
+	if d:IsA("BillboardGui") and d.Name == "Tag" then
+		trackLabel(d, 1)
+	end
+end
+
 ---------------------------------------------------------------- main loop
 local ringGlow: BasePart? = nil
 task.spawn(function()
@@ -349,6 +570,7 @@ end)
 local ringBase = -1
 
 local acc = 0
+local labelTick = 0
 RunService.Heartbeat:Connect(function(dt)
 	local now = os.clock()
 	local char = player.Character
@@ -378,6 +600,49 @@ RunService.Heartbeat:Connect(function(dt)
 	local camPos = cam and cam.CFrame.Position or Vector3.zero
 	local low = lowFx()
 	local range = low and 60 or 150
+
+	-- fade frogs near / in front of the camera, and keep only the nearest outlines on
+	-- (the engine silently drops Highlights past ~31, so far-away ones would steal the budget)
+	if cam then
+		local head = char and char:FindFirstChild("Head") :: BasePart?
+		local headPos = head and head.Position
+		local outlines: { { h: Highlight, d: number } } = {}
+		local function consider(m: Model)
+			local f = infoFor(m)
+			local center = m:GetPivot().Position + f.offset
+			local a = fadeFor(center, f.radius, camPos, headPos)
+			setFade(m, f, a)
+			local d = (center - camPos).Magnitude
+			for _, x in f.extras do
+				if x:IsA("Highlight") then
+					table.insert(outlines, { h = x, d = if a > 0.3 then math.huge else d })
+				end
+			end
+		end
+		for m in frogs do
+			if m.Parent and m:IsA("Model") then
+				consider(m)
+			end
+		end
+		local buddyFolder = workspace:FindFirstChild("Buddies")
+		if buddyFolder then
+			for _, m in buddyFolder:GetChildren() do
+				if m:IsA("Model") then
+					consider(m)
+				end
+			end
+		end
+		table.sort(outlines, function(a, b)
+			return a.d < b.d
+		end)
+		for i, o in outlines do
+			o.h.Enabled = i <= 20 and o.d < 80
+		end
+	end
+	labelTick += 1
+	if cam and labelTick % 3 == 0 then
+		declutter(cam)
+	end
 
 	-- frog hops (only moved while hopping; restored exactly afterwards)
 	for m, rig in frogs do

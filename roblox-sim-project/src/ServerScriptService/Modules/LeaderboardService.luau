@@ -114,7 +114,9 @@ local function render(rows)
 		if row then
 			local r = rows[i]
 			local rowAny = row :: any
-			rowAny.NameText.Text = r and ("#" .. i .. "  " .. r.name) or ("#" .. i .. "  ---")
+			-- unfilled ranks stay blank instead of a column of "#8 ---" placeholders
+			rowAny.Visible = r ~= nil or i == 1
+			rowAny.NameText.Text = r and ("#" .. i .. "  " .. r.name) or "Be the first to rebirth!"
 			rowAny.ScoreText.Text = r and (r.rebirths == 1 and "1 Rebirth" or (r.rebirths .. " Rebirths")) or ""
 			local medal = i == 1 and Color3.fromRGB(255, 205, 60) or i == 2 and Color3.fromRGB(210, 220, 235) or i == 3 and Color3.fromRGB(230, 150, 90) or nil
 			if medal then

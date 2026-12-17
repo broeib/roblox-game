@@ -496,8 +496,8 @@ pressFx(tradeBtn)
 local tradeDot = Instance.new("Frame")
 tradeDot.Name = "Dot"
 tradeDot.AnchorPoint = Vector2.new(0.5, 0.5)
-tradeDot.Position = UDim2.new(1, -6, 0, 6)
-tradeDot.Size = UDim2.fromOffset(22, 22)
+tradeDot.Position = UDim2.new(1, -10, 0, 10)
+tradeDot.Size = UDim2.fromOffset(20, 20)
 tradeDot.BackgroundColor3 = RED
 tradeDot.Visible = false
 corner(tradeDot, 11)

@@ -180,8 +180,8 @@ local function redDot(parent: GuiObject): Frame
 	local d = Instance.new("Frame")
 	d.Name = "Dot"
 	d.AnchorPoint = Vector2.new(0.5, 0.5)
-	d.Position = UDim2.new(1, -6, 0, 6)
-	d.Size = UDim2.fromOffset(22, 22)
+	d.Position = UDim2.new(1, -10, 0, 10) -- inside the corner so it never clips at a screen edge
+	d.Size = UDim2.fromOffset(20, 20)
 	d.BackgroundColor3 = RED
 	d.Visible = false
 	d.ZIndex = (parent.ZIndex or 1) + 5
@@ -331,7 +331,8 @@ local function pill(name: string, icon: string, color: Color3): (TextLabel, Imag
 	ic.Position = UDim2.new(0, 24, 0.5, 0)
 	ic.ZIndex = 3
 	ic.Parent = f
-	local v = label(f, { Name = "Value", Text = "0", Size = UDim2.new(1, -72, 1, -16), Position = UDim2.fromOffset(62, 8), TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Left })
+	-- value centred in the space right of the icon (left-aligned left a dead gap on short numbers)
+	local v = label(f, { Name = "Value", Text = "0", Size = UDim2.new(1, -72, 1, -16), Position = UDim2.fromOffset(58, 8), TextColor3 = color })
 	return v, ic
 end
 local coinsLabel, coinIcon = pill("Coins", ICONS.Coin, GOLD)
@@ -341,11 +342,12 @@ local statLine = label(gui, {
 	Name = "StatLine",
 	Text = "",
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 75),
-	Size = UDim2.fromOffset(300, 26),
+	Position = UDim2.new(0.5, 0, 0, 76),
+	Size = UDim2.fromOffset(320, 26),
 	TextColor3 = Color3.fromRGB(255, 240, 170),
 	BackgroundColor3 = DARK,
-	BackgroundTransparency = 0.3,
+	BackgroundTransparency = 0.1,
+	RichText = true,
 })
 corner(statLine, 13)
 do
@@ -361,22 +363,36 @@ end
 local quest = Instance.new("Frame")
 quest.Name = "QuestCard"
 quest.AnchorPoint = Vector2.new(0.5, 0)
-quest.Position = UDim2.new(0.5, 0, 0, 106)
-quest.Size = UDim2.fromOffset(470, 46)
+quest.Position = UDim2.new(0.5, 0, 0, 114) -- clear of the stat line (its 3px stroke used to cut into it)
+quest.Size = UDim2.fromOffset(470, 50)
 quest.BackgroundColor3 = DARK
-quest.BackgroundTransparency = 0.2
+quest.BackgroundTransparency = 0.1
 quest.Visible = false
 corner(quest, 23)
 local questStroke = stroke(quest, GREEN, 3)
 quest.Parent = gui
 local questTag = Instance.new("Frame")
 questTag.Size = UDim2.fromOffset(96, 34)
-questTag.Position = UDim2.fromOffset(6, 6)
+questTag.Position = UDim2.fromOffset(6, 8)
 questTag.BackgroundColor3 = GREEN
 corner(questTag, 17)
 questTag.Parent = quest
 local questTagText = label(questTag, { Text = "QUEST", Size = UDim2.new(1, -12, 1, -8), Position = UDim2.fromOffset(6, 4) })
-local questText = label(quest, { Text = "", Size = UDim2.new(1, -124, 1, -12), Position = UDim2.fromOffset(112, 6), TextXAlignment = Enum.TextXAlignment.Left })
+local questText = label(quest, { Text = "", Size = UDim2.new(1, -124, 1, -22), Position = UDim2.fromOffset(112, 5) })
+-- progress bar under the quest text (endless quests have a numeric target)
+local questBar = Instance.new("Frame")
+questBar.Name = "Progress"
+questBar.Position = UDim2.new(0, 112, 1, -14)
+questBar.Size = UDim2.new(1, -124, 0, 8)
+questBar.BackgroundColor3 = INK
+questBar.Visible = false
+corner(questBar, 4)
+questBar.Parent = quest
+local questFill = Instance.new("Frame")
+questFill.Size = UDim2.fromScale(0, 1)
+questFill.BackgroundColor3 = GOLD
+corner(questFill, 4)
+questFill.Parent = questBar
 
 ---------------------------------------------------------------- toasts, floaters, banners
 local toast = label(gui, {
@@ -425,15 +441,20 @@ local function floatText(text: string, color: Color3, y: number?)
 		TextColor3 = color,
 		ZIndex = 15,
 	})
-	bump(l, 1.4)
-	local t = TweenService:Create(l, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Position = l.Position - UDim2.fromScale(0, 0.12),
-		TextTransparency = 1,
-	})
-	t:Play()
+	-- heavy ink outline + stay fully opaque for the first half so it reads against sky and grass
 	local st = l:FindFirstChildOfClass("UIStroke")
 	if st then
-		TweenService:Create(st, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 1 }):Play()
+		st.Thickness = 3.5
+	end
+	bump(l, 1.4)
+	local t = TweenService:Create(l, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = l.Position - UDim2.fromScale(0, 0.12),
+	})
+	t:Play()
+	local fade = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.7)
+	TweenService:Create(l, fade, { TextTransparency = 1 }):Play()
+	if st then
+		TweenService:Create(st, fade, { Transparency = 1 }):Play()
 	end
 	t.Completed:Once(function()
 		l:Destroy()
@@ -559,7 +580,7 @@ end
 local right = Instance.new("Frame")
 right.Name = "RightColumn"
 right.AnchorPoint = Vector2.new(1, 0.5)
-right.Position = UDim2.new(1, -12, 0.42, 0)
+right.Position = UDim2.new(1, -16, 0.42, 0)
 right.Size = UDim2.fromOffset(246, 330)
 right.BackgroundTransparency = 1
 right.Parent = gui
@@ -641,7 +662,9 @@ for i, e in GameConfig.Eggs do
 	eggShape.AnchorPoint = Vector2.new(0.5, 0.5)
 	eggShape.Position = UDim2.fromScale(0.5, 0.5)
 	eggShape.Parent = b
-	local lock = label(b, { Text = "R" .. e.RequiredRebirths, Size = UDim2.fromScale(0.8, 0.45), Position = UDim2.fromScale(0.1, 0.28), ZIndex = 3, Visible = false })
+	-- locked tabs: greyed egg silhouette + a small lock badge saying what opens it
+	local lock = label(b, { Name = "Lock", Text = "", Size = UDim2.new(1, -6, 0, 18), Position = UDim2.new(0, 3, 1, -20), ZIndex = 4, Visible = false, BackgroundColor3 = INK, BackgroundTransparency = 0.1 })
+	corner(lock, 9)
 	local dot = redDot(b)
 	tabs[i] = { button = b, egg = eggShape, lock = lock, sel = sel, dot = dot }
 	b.Activated:Connect(function()
@@ -657,7 +680,42 @@ local eggBtn = button(right, "BuyEgg", "BUY FROG EGG", PINK, UDim2.fromOffset(24
 eggBtn.LayoutOrder = 2
 local eggTitle = (eggBtn :: any).Title :: TextLabel
 eggTitle.Size = UDim2.new(1, -16, 0.5, 0)
-local eggPrice = label(eggBtn, { Name = "Price", Text = "$50", Size = UDim2.new(1, -16, 0.36, 0), Position = UDim2.new(0, 8, 0.56, 0), TextColor3 = GOLD })
+-- price row: painted frog coin + amount (matches the HUD coin counter instead of a "$")
+local priceRow = Instance.new("Frame")
+priceRow.Name = "PriceRow"
+priceRow.BackgroundTransparency = 1
+priceRow.Position = UDim2.new(0, 8, 0.54, 0)
+priceRow.Size = UDim2.new(1, -16, 0.38, 0)
+priceRow.Parent = eggBtn
+local priceList = Instance.new("UIListLayout")
+priceList.FillDirection = Enum.FillDirection.Horizontal
+priceList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+priceList.VerticalAlignment = Enum.VerticalAlignment.Center
+priceList.Padding = UDim.new(0, 4)
+priceList.SortOrder = Enum.SortOrder.LayoutOrder
+priceList.Parent = priceRow
+local priceCoin = Instance.new("ImageLabel")
+priceCoin.Name = "Coin"
+priceCoin.Image = ICONS.Coin
+priceCoin.BackgroundTransparency = 1
+priceCoin.ScaleType = Enum.ScaleType.Fit
+priceCoin.Size = UDim2.fromOffset(30, 30)
+priceCoin.LayoutOrder = 1
+priceCoin.Parent = priceRow
+local eggPrice = label(priceRow, { Name = "Price", Text = "50", TextScaled = false, TextSize = 30, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), TextColor3 = GOLD, LayoutOrder = 2 })
+local function setEggPrice(text: string, isCost: boolean)
+	eggPrice.Text = text
+	priceCoin.Visible = isCost
+	if isCost then
+		eggPrice.TextScaled = false
+		eggPrice.AutomaticSize = Enum.AutomaticSize.X
+		eggPrice.Size = UDim2.fromScale(0, 1)
+	else -- long "REBIRTH 6 TO UNLOCK" text: fill the row and shrink to fit
+		eggPrice.AutomaticSize = Enum.AutomaticSize.None
+		eggPrice.Size = UDim2.fromScale(1, 0.8)
+		eggPrice.TextScaled = true
+	end
+end
 -- The word ODDS stays on the buy button. A bare % mark is not the disclosure.
 local oddsBtn = button(eggBtn, "Odds", "ODDS", BLUE, UDim2.fromOffset(70, 28))
 oddsBtn.AnchorPoint = Vector2.new(1, 0)
@@ -684,13 +742,14 @@ rebirthFill.BackgroundColor3 = GOLD
 corner(rebirthFill, 8)
 rebirthFill.Parent = rebirthBar
 local rebirthText = label(rebirthBar, { Name = "Text", Text = "0 / 2.5K", Size = UDim2.fromScale(1, 1), ZIndex = 2 })
-local rebirthDot = redDot(rebirthBtn)
+local rebirthStroke = rebirthBtn:FindFirstChildOfClass("UIStroke") :: UIStroke
+local rebirthReady = false
 
 ---------------------------------------------------------------- odds panel
 local oddsPanel = Instance.new("Frame")
 oddsPanel.Name = "OddsPanel"
 oddsPanel.AnchorPoint = Vector2.new(1, 0.5)
-oddsPanel.Position = UDim2.new(1, -250, 0.44, 0)
+oddsPanel.Position = UDim2.new(1, -272, 0.44, 0) -- clear of the right column (246 wide + 16 margin)
 oddsPanel.Size = UDim2.fromOffset(270, 300)
 oddsPanel.BackgroundColor3 = DARK
 oddsPanel.BackgroundTransparency = 0.08
@@ -1222,7 +1281,7 @@ end
 local left = Instance.new("Frame")
 left.Name = "LeftColumn"
 left.AnchorPoint = Vector2.new(0, 0.5)
-left.Position = UDim2.new(0, 12, 0.44, 0)
+left.Position = UDim2.new(0, 16, 0.44, 0)
 left.Size = UDim2.fromOffset(164, 336)
 left.BackgroundTransparency = 1
 left.Parent = gui
@@ -1247,7 +1306,11 @@ local function iconButton(order: number, name: string, icon: string, caption: st
 	img.Position = UDim2.new(0.5, 0, 0, -6)
 	img.ZIndex = b.ZIndex + 1
 	img.Parent = b
-	label(b, { Name = "Caption", Text = caption, Size = UDim2.new(1, -8, 0.28, 0), Position = UDim2.new(0, 4, 0.68, 0) })
+	local cap = label(b, { Name = "Caption", Text = caption, Size = UDim2.new(1, -8, 0.28, 0), Position = UDim2.new(0, 4, 0.68, 0) })
+	-- one shared cap so long words (UPGRADES) don't render smaller than short ones (SHOP)
+	local cap2 = Instance.new("UITextSizeConstraint")
+	cap2.MaxTextSize = 14
+	cap2.Parent = cap
 	return b
 end
 local shopBtn = iconButton(1, "Shop", ICONS.Shop, "SHOP", Color3.fromRGB(255, 190, 60))
@@ -1669,7 +1732,7 @@ local function refreshGifts()
 	if ready > 0 then
 		giftCaption.Text = "CLAIM!"
 	elseif nextIn < math.huge then
-		giftCaption.Text = mmss(nextIn)
+		giftCaption.Text = "GIFT " .. mmss(nextIn)
 	else
 		giftCaption.Text = "GIFTS"
 	end
@@ -1984,11 +2047,12 @@ refresh = function()
 	pearlsLabel.Text = abbreviate(carried)
 
 	-- stat line: income + multiplier + luck timer
+	-- income is the coin value your frogs make per second once their pearls are sold, so say so
 	local parts = {}
 	local ips = player:GetAttribute("IncomePerSecond") or 0
-	table.insert(parts, "+" .. abbreviate(ips) .. "/s")
+	table.insert(parts, '<font color="#FFCD3C">+' .. abbreviate(ips) .. " coins/s</font>")
 	local mult = player:GetAttribute("Multiplier") or 1
-	table.insert(parts, "x" .. (if mult < 10 then string.format("%g", math.floor(mult * 10 + 0.5) / 10) else abbreviate(math.floor(mult + 0.5))) .. " coins")
+	table.insert(parts, '<font color="#78E68C">x' .. (if mult < 10 then string.format("%g", math.floor(mult * 10 + 0.5) / 10) else abbreviate(math.floor(mult + 0.5))) .. " boost</font>")
 	local luckUntil = player:GetAttribute("LuckBoostUntil") or 0
 	local luckLeft = math.floor(luckUntil - workspace:GetServerTimeNow())
 	if luckLeft > 0 then
@@ -2005,19 +2069,24 @@ refresh = function()
 		questStroke.Color = GREEN
 		questTagText.Text = string.format("QUEST %d/%d", step, #GameConfig.Tutorial)
 		questText.Text = def.Text
+		questBar.Visible = false
 	elseif player:GetAttribute("QuestText") then
 		-- endless quest chain after the tutorial
 		quest.Visible = true
 		questTag.BackgroundColor3 = GOLD
 		questStroke.Color = GOLD
 		questTagText.Text = "QUEST #" .. (player:GetAttribute("QuestNum") or 1)
-		questText.Text = string.format("%s   %s/%s", player:GetAttribute("QuestText"), abbreviate(player:GetAttribute("QuestProgress") or 0), abbreviate(player:GetAttribute("QuestTarget") or 1))
+		local qp, qt = player:GetAttribute("QuestProgress") or 0, math.max(1, player:GetAttribute("QuestTarget") or 1)
+		questText.Text = string.format("%s   %s/%s", player:GetAttribute("QuestText"), abbreviate(qp), abbreviate(qt))
+		questBar.Visible = true
+		questFill.Size = UDim2.fromScale(math.clamp(qp / qt, 0, 1), 1)
 	elseif carried > 0 then
 		quest.Visible = true
 		questTag.BackgroundColor3 = PEARL
 		questStroke.Color = PEARL
 		questTagText.Text = "TIP"
 		questText.Text = "Walk into the SELL ring to cash in!"
+		questBar.Visible = false
 	else
 		quest.Visible = false
 	end
@@ -2049,10 +2118,14 @@ refresh = function()
 		local open = unlocked(i)
 		t.button.Visible = inView(i)
 		t.lock.Visible = not open
+		if not open then
+			local need = GameConfig.Eggs[i].RequiredRebirths
+			t.lock.Text = if (player:GetAttribute("Rebirths") or 0) < need then "🔒 REB " .. need else "🔒 GATE"
+		end
 		if t.egg:IsA("ImageLabel") then
 			local eggImg = t.egg :: ImageLabel
-			eggImg.ImageTransparency = open and 0 or 0.55
-			eggImg.ImageColor3 = open and WHITE or Color3.fromRGB(120, 110, 140)
+			eggImg.ImageTransparency = open and 0 or 0.1
+			eggImg.ImageColor3 = open and WHITE or Color3.fromRGB(95, 85, 115)
 		else
 			t.egg.BackgroundTransparency = open and 0 or 0.65
 		end
@@ -2075,10 +2148,10 @@ refresh = function()
 	end
 	if not unlocked(selectedEgg) then
 		local area = GameConfig.AreaById(egg.Area)
-		eggPrice.Text = if (player:GetAttribute("Rebirths") or 0) < egg.RequiredRebirths then "REBIRTH " .. egg.RequiredRebirths .. " TO UNLOCK" else "OPEN " .. string.upper(area and area.Name or "AREA") .. " GATE"
+		setEggPrice(if (player:GetAttribute("Rebirths") or 0) < egg.RequiredRebirths then "REBIRTH " .. egg.RequiredRebirths .. " TO UNLOCK" else "OPEN " .. string.upper(area and area.Name or "AREA") .. " GATE", false)
 		eggBtn.BackgroundColor3 = GREY
 	else
-		eggPrice.Text = "$" .. abbreviate(price)
+		setEggPrice(abbreviate(price), true)
 		eggBtn.BackgroundColor3 = coins >= price and EGG_BUTTON_COLORS[selectedEgg] or Color3.fromRGB(170, 140, 155)
 	end
 	local free = player:GetAttribute("FreeRareEggs") or 0
@@ -2088,10 +2161,15 @@ refresh = function()
 	-- rebirth
 	local pct = math.clamp(coins / rcost, 0, 1)
 	rebirthFill.Size = UDim2.fromScale(pct, 1)
-	rebirthText.Text = abbreviate(coins) .. " / " .. abbreviate(rcost)
+	rebirthReady = pct >= 1 -- signalled by a pulsing gold border (see Heartbeat), not a red dot
+	-- once affordable, say so plainly instead of showing an over-full "1.69B / 1.20B"
+	rebirthText.Text = if rebirthReady then "READY! TAP TO REBIRTH" else abbreviate(coins) .. " / " .. abbreviate(rcost)
 	rebirthTitle.Text = string.format("REBIRTH  x%.1f", GameConfig.Multiplier(rebirths + 1))
-	rebirthBtn.BackgroundColor3 = pct >= 1 and Color3.fromRGB(130, 220, 120) or Color3.fromRGB(140, 160, 140)
-	rebirthDot.Visible = pct >= 1
+	rebirthBtn.BackgroundColor3 = rebirthReady and Color3.fromRGB(130, 220, 120) or Color3.fromRGB(140, 160, 140)
+	if not rebirthReady then
+		rebirthStroke.Color = INK
+		rebirthStroke.Thickness = 3
+	end
 	if oddsPanel.Visible then
 		refreshOdds()
 	end
@@ -2125,6 +2203,11 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if freeBtn.Visible then
 		freeGrad.Offset = Vector2.new(math.sin(t * 2) * 0.5, 0)
+	end
+	if rebirthReady then
+		local w = math.sin(t * 4) * 0.5 + 0.5
+		rebirthStroke.Color = INK:Lerp(GOLD, 0.55 + 0.45 * w)
+		rebirthStroke.Thickness = 3 + 2 * w
 	end
 	if t - lastSecond > 1 then
 		lastSecond = t
@@ -2249,7 +2332,7 @@ rebirthBtn.Activated:Connect(function()
 	local coins = player:GetAttribute("Coins") or 0
 	local rcost = player:GetAttribute("RebirthCost") or GameConfig.RebirthBaseCost
 	if coins < rcost then
-		showToast("Need $" .. abbreviate(rcost) .. " to rebirth - keep hatching!", RED)
+		showToast("Need " .. abbreviate(rcost) .. " coins to rebirth - keep hatching!", RED)
 		return
 	end
 	local rebirths = player:GetAttribute("Rebirths") or 0
@@ -2295,7 +2378,7 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		end
 	elseif kind == "sell" then
 		sfx("Sell")
-		floatText("+$" .. abbreviate(payload), GOLD)
+		floatText("+" .. abbreviate(payload) .. " coins", GOLD)
 		burstInto(coinIcon, GOLD, math.clamp(math.floor(math.log10(math.max(payload, 1)) * 3), 4, 12))
 	elseif kind == "quest" then
 		sfx("Sell")
@@ -2303,7 +2386,7 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		confetti(70)
 		bump(quest, 1.15)
 		burstInto(coinIcon, GOLD, 10)
-		showToast(string.format("QUEST COMPLETE!  +$%s%s", abbreviate(payload.coins or 0), payload.egg and "  + FREE RARE EGG" or ""), GOLD, 2.8)
+		showToast(string.format("QUEST COMPLETE!  +%s coins%s", abbreviate(payload.coins or 0), payload.egg and "  + FREE RARE EGG" or ""), GOLD, 2.8)
 	elseif kind == "upgrade" then
 		local u = GameConfig.UpgradeById(payload.id)
 		sfx("MergePop", 1.1)
@@ -2318,7 +2401,7 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		sfx("Sell")
 		confetti(50)
 		if payload.kind == "Coins" then
-			floatText("+$" .. abbreviate(payload.coins or 0), GOLD)
+			floatText("+" .. abbreviate(payload.coins or 0) .. " coins", GOLD)
 			burstInto(coinIcon, GOLD, 10)
 		elseif payload.kind == "Luck" then
 			showToast(string.format("x2 LUCK for %d minutes!", payload.minutes or 0), GREEN, 2.6)
@@ -2351,7 +2434,7 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		sfx("Sell")
 		confetti(50)
 		burstInto(coinIcon, GOLD, 10)
-		showToast(string.format("Day %d reward: +$%s%s", payload.day, abbreviate(payload.coins), payload.freeRare > 0 and " + FREE RARE EGG" or ""), GOLD, 2.8)
+		showToast(string.format("Day %d reward: +%s coins%s", payload.day, abbreviate(payload.coins), payload.freeRare > 0 and " + FREE RARE EGG" or ""), GOLD, 2.8)
 		task.delay(0.6, function()
 			if openModal == daily then
 				closeModal()
@@ -2359,7 +2442,7 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		end)
 	elseif kind == "welcome" then
 		welcomeShown = true
-		welcomeText.Text = string.format("Your frogs kept working while you were away (%s).\nThey earned $%s!", duration(payload.seconds), abbreviate(payload.coins))
+		welcomeText.Text = string.format("Your frogs kept working while you were away (%s).\nThey earned %s coins!", duration(payload.seconds), abbreviate(payload.coins))
 		showModal(welcome)
 	elseif kind == "error" then
 		sfx("Coin", 0.5)
