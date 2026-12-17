@@ -50,6 +50,7 @@ local function defaultData()
 		Upgrades = {}, -- [upgradeId] = level (kept through rebirth)
 		Buddy = 0, -- 0 = auto (best frog), -1 = hidden, else a unit code
 		TradesDone = 0,
+		StarterPack = false, -- one-time Starter Pack bought
 		Areas = {}, -- [areaId] = true once the gate is opened (kept through rebirth)
 	}
 end

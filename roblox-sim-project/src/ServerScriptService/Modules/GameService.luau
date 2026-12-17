@@ -108,6 +108,11 @@ function GameService.UnlockArea(player: Player, id: any): boolean
 	return true
 end
 
+-- Frogs allowed on this player's plot (+3 with the Plot Slots pass)
+function GameService.UnitCap(player: Player): number
+	return GameConfig.PlotUnitCap + (if player:GetAttribute("OwnsPlotSlots") then 3 else 0)
+end
+
 ---------------------------------------------------------------- multipliers
 function GameService.LuckMultiplier(player: Player): number
 	local data = DataService.Get(player)
@@ -228,7 +233,8 @@ function GameService.Sync(player: Player)
 		end
 	end
 	player:SetAttribute("Areas", table.concat(areas, ","))
-	player:SetAttribute("UnitCap", GameConfig.PlotUnitCap)
+	player:SetAttribute("UnitCap", GameService.UnitCap(player))
+	player:SetAttribute("OwnsStarterPack", data.StarterPack == true)
 	player:SetAttribute("FreeRareEggs", data.FreeRareEggs or 0)
 	player:SetAttribute("LuckMultiplier", GameService.LuckMultiplier(player))
 	player:SetAttribute("LuckBoostUntil", data.LuckBoostUntil or 0)
@@ -427,9 +433,9 @@ function GameService.ApplyMerges(units: { number }, mutationRng: Random?, luck: 
 end
 
 -- Strict cap: if over the cap, release the lowest-value frogs (never below 1 frog).
-local function enforceCap(units: { number }): { number }
+local function enforceCap(units: { number }, cap: number): { number }
 	local released = {}
-	while #units > GameConfig.PlotUnitCap do
+	while #units > cap do
 		local worstI, worstV = 1, math.huge
 		for i, code in units do
 			local v = GameConfig.UnitValue(code)
@@ -502,7 +508,7 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 			end
 		end
 		data.Merges = (data.Merges or 0) + #merges
-		local released = enforceCap(data.Units)
+		local released = enforceCap(data.Units, GameService.UnitCap(player))
 		-- index discovery (hatched code + anything created by merges)
 		local newCodes = {}
 		local function discover(c: number)
@@ -642,7 +648,7 @@ function GameService.ClaimDaily(player: Player): boolean
 		return false
 	end
 	local reward = GameConfig.DailyRewards[streak]
-	local coins = math.floor(reward.Coins * GameConfig.Multiplier(data.Rebirths))
+	local coins = math.floor(math.max(reward.Coins * GameConfig.Multiplier(data.Rebirths), GameService.IncomePerSecond(player) * (reward.Minutes or 0) * 60))
 	data.Coins += coins
 	data.FreeRareEggs = (data.FreeRareEggs or 0) + (reward.FreeRareEggs or 0)
 	data.DailyStreak = streak

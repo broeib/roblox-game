@@ -17,7 +17,11 @@ for _, z in { -1, 6.5, 14 } do
 		table.insert(SLOTS, Vector3.new(x, 0, z))
 	end
 end
-assert(#SLOTS >= GameConfig.PlotUnitCap, "not enough slots for PlotUnitCap")
+-- +3 Plot Slots pass: a front row toward the entrance
+for _, x in { 0, -12, 12 } do
+	table.insert(SLOTS, Vector3.new(x, 0, -8.5))
+end
+assert(#SLOTS >= GameConfig.PlotUnitCap + 3, "not enough slots for PlotUnitCap + Plot Slots pass")
 
 local function folderIn(parent: Instance, name: string): Folder
 	local f = parent:FindFirstChild(name)

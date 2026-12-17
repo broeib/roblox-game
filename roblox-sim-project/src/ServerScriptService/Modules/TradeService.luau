@@ -137,8 +137,9 @@ local function validate(t: Trade): (boolean, string?)
 			table.insert(sim, c)
 		end
 		GameService.ApplyMerges(sim)
-		if #sim > GameConfig.PlotUnitCap then
-			return false, string.format("%s's plot would go over %d frogs", p.DisplayName, GameConfig.PlotUnitCap)
+		local cap = GameService.UnitCap(p)
+		if #sim > cap then
+			return false, string.format("%s's plot would go over %d frogs", p.DisplayName, cap)
 		end
 		if #sim < 1 then
 			return false, p.DisplayName .. " has to keep at least 1 frog"

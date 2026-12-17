@@ -9,13 +9,18 @@ local MonetizationConfig = {}
 MonetizationConfig.Passes = {
 	Cash2x = { Id = 2127344541, Name = "2x Cash", Description = "Double every sell, forever.", PriceRobux = 199 },
 	AutoCollect = { Id = 2128094367, Name = "Auto-Collect", Description = "Pearls fly to you from anywhere.", PriceRobux = 149 },
+	PlotSlots = { Id = 2123723803, Name = "+3 Plot Slots", Description = "Keep 15 frogs on your plot instead of 12, forever.", PriceRobux = 299 },
 }
+MonetizationConfig.PlotSlotsBonus = 3
 
 -- DEVELOPER PRODUCTS (repeatable)
 MonetizationConfig.Products = {
-	CoinPack = { Id = 3747023893, Name = "Coin Pack", Description = "Instant coins (scales with rebirths).", PriceRobux = 49, PaidRandomRelated = true },
+	CoinPack = { Id = 3747023893, Name = "Coin Pack", Description = "15 minutes of coins, instantly.", PriceRobux = 49, PaidRandomRelated = true },
 	LuckBoost = { Id = 3747023909, Name = "Luck Boost", Description = "2x rare hatch odds for 15 minutes.", PriceRobux = 79, PaidRandomRelated = true },
 	RebirthSkip = { Id = 3747023917, Name = "Rebirth Skip", Description = "Rebirth instantly, no coins needed.", PriceRobux = 99 },
+	-- one-time bundle, shown in the shop after the first rebirth
+	StarterPack = { Id = 3747203918, Name = "Starter Pack", Description = "15 min Luck Boost, a free Rare Egg and 15 minutes of coins.", PriceRobux = 99, PaidRandomRelated = true, OneTime = true },
+	MegaCoinPack = { Id = 3747203929, Name = "Mega Coin Pack", Description = "1 hour of coins, instantly.", PriceRobux = 199, PaidRandomRelated = true },
 }
 
 -- SKIN SHOP (each skin is a developer product, ownership saved per player)
@@ -27,7 +32,9 @@ MonetizationConfig.Skins = {
 	{ Key = "Shadow", Id = 3747023985, PriceRobux = 49, Color = Color3.fromRGB(60, 40, 80), Image = "rbxassetid://133209444784241" },
 }
 
-MonetizationConfig.CoinPackBase = 2500 -- x rebirth multiplier
+MonetizationConfig.CoinPackBase = 2500 -- floor, x rebirth multiplier
+MonetizationConfig.CoinPackSeconds = 15 * 60 -- grants this many seconds of current income
+MonetizationConfig.MegaCoinPackSeconds = 60 * 60
 MonetizationConfig.LuckBoostSeconds = 15 * 60
 
 function MonetizationConfig.SkinByKey(key: string)

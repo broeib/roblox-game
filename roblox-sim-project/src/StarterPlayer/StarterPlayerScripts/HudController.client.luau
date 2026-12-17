@@ -1160,9 +1160,12 @@ end
 local productCards: { [string]: Frame } = {}
 for key, product in MonetizationConfig.Products do
 	order += 1
-	productCards[key] = card(order, product.Name, product.Description, Color3.fromRGB(110, 200, 255), nil, function()
+	productCards[key] = card(if product.OneTime then 0 else order, product.Name, product.Description, if product.OneTime then Color3.fromRGB(255, 150, 200) else Color3.fromRGB(110, 200, 255), nil, function()
 		PromptPurchase:FireServer("product", key)
 	end, function()
+		if product.OneTime and player:GetAttribute("OwnsStarterPack") then
+			return "OWNED", false
+		end
 		return product.Id == 0 and "SOON" or ("R$ " .. product.PriceRobux), product.Id ~= 0
 	end)
 end
@@ -1172,12 +1175,15 @@ local function refreshShop()
 	end
 	local restricted = player:GetAttribute("PaidRandomRestricted") == true
 	for key, product in MonetizationConfig.Products do
-		if product.PaidRandomRelated then
-			productCards[key].Visible = not restricted
+		local show = not (product.PaidRandomRelated and restricted)
+		if product.OneTime then
+			-- Starter Pack: offered from the first rebirth until bought
+			show = show and (player:GetAttribute("Rebirths") or 0) >= 1 and not player:GetAttribute("OwnsStarterPack")
 		end
+		productCards[key].Visible = show
 	end
 end
-for _, a in { "OwnedSkins", "EquippedSkin", "OwnsCash2x", "OwnsAutoCollect", "PaidRandomRestricted" } do
+for _, a in { "OwnedSkins", "EquippedSkin", "OwnsCash2x", "OwnsAutoCollect", "OwnsPlotSlots", "OwnsStarterPack", "Rebirths", "PaidRandomRestricted" } do
 	player:GetAttributeChangedSignal(a):Connect(refreshShop)
 end
 refreshShop()
@@ -1249,9 +1255,10 @@ for d, reward in GameConfig.DailyRewards do
 	local st = stroke(f, INK, 3)
 	f.Parent = daily
 	label(f, { Text = "Day " .. d, Size = UDim2.new(1, -10, 0, 26), Position = UDim2.fromOffset(5, 6), ZIndex = 42 })
-	label(f, { Text = "$" .. abbreviate(reward.Coins), Size = UDim2.new(1, -10, 0, 34), Position = UDim2.fromOffset(5, 40), TextColor3 = GOLD, ZIndex = 42 })
+	label(f, { Text = reward.Minutes .. " MIN", Size = UDim2.new(1, -10, 0, 30), Position = UDim2.fromOffset(5, 36), TextColor3 = GOLD, ZIndex = 42 })
+	label(f, { Text = "of coins", Size = UDim2.new(1, -10, 0, 16), Position = UDim2.fromOffset(5, 64), TextColor3 = GOLD, ZIndex = 42 })
 	if reward.FreeRareEggs then
-		label(f, { Text = "+ RARE EGG", Size = UDim2.new(1, -10, 0, 22), Position = UDim2.fromOffset(5, 78), TextColor3 = PINK, ZIndex = 42 })
+		label(f, { Text = "+ RARE EGG", Size = UDim2.new(1, -10, 0, 22), Position = UDim2.fromOffset(5, 82), TextColor3 = PINK, ZIndex = 42 })
 	end
 	local check = label(f, { Text = "CLAIMED", Size = UDim2.new(1, -10, 0, 22), Position = UDim2.fromOffset(5, 104), TextColor3 = GREEN, ZIndex = 42, Visible = false })
 	dayTiles[d] = { frame = f, stroke = st, check = check }
@@ -2004,6 +2011,11 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		if p.unlocked then
 			task.delay(1.8, function()
 				showToast(string.upper(p.unlocked) .. " UNLOCKED!", GOLD, 3)
+			end)
+		end
+		if (player:GetAttribute("Rebirths") or 0) == 1 and not player:GetAttribute("OwnsStarterPack") and not player:GetAttribute("PaidRandomRestricted") then
+			task.delay(4, function()
+				showToast("STARTER PACK now in the Shop!", PINK, 3)
 			end)
 		end
 	elseif kind == "announce" then

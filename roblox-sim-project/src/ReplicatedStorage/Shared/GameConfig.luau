@@ -15,8 +15,16 @@ GameConfig.CollectRadius = 6
 GameConfig.SellRadius = 8
 
 -- Rebirth
-GameConfig.RebirthBaseCost = 2500
-GameConfig.RebirthCostGrowth = 2.5
+-- Rebirth cost per run, calibrated by simulation so each run takes a bit longer than the last
+-- (about 5, 9, 15, 22, 30, 40, 50, 60, 70, 85 active minutes, then x1.2 per run) instead of the
+-- old 2500 * 2.5^R curve, which let players reach the Rainbow Egg in ~30 min and then hit a wall.
+GameConfig.RebirthCosts = {
+	1e3, 75e3, 1.6e6, 180e6, 400e6, 1.2e9, 4.5e9, 6.5e9, 9e9, 11e9,
+	16e9, 20e9, 25e9, 35e9, 40e9, 60e9, 75e9, 100e9, 125e9, 160e9,
+	200e9, 280e9, 350e9, 480e9, 600e9, 700e9, 800e9, 925e9, 1.15e12, 1.45e12,
+}
+GameConfig.RebirthCostTail = 1.25 -- growth per rebirth after the table ends
+GameConfig.RebirthBaseCost = GameConfig.RebirthCosts[1]
 GameConfig.RebirthMultiplierStep = 0.5
 
 -- Rarity tiers
@@ -58,9 +66,9 @@ GameConfig.Eggs = {
 
 -- Pond areas: islands across a bridge, opened with a one-time coin unlock at the gate (kept through rebirth).
 GameConfig.Areas = {
-	{ Id = "Marsh", Name = "Lily Marsh", RequiredRebirths = 2, UnlockCost = 20000, Center = Vector3.new(265, 4, 0), Radius = 62,
+	{ Id = "Marsh", Name = "Lily Marsh", RequiredRebirths = 2, UnlockCost = 750000, Center = Vector3.new(265, 4, 0), Radius = 62,
 		Color = Color3.fromRGB(130, 215, 110), Tagline = "Misty reeds and lotus ponds" },
-	{ Id = "Lagoon", Name = "Moonlit Lagoon", RequiredRebirths = 4, UnlockCost = 400000, Center = Vector3.new(-265, 4, 0), Radius = 62,
+	{ Id = "Lagoon", Name = "Moonlit Lagoon", RequiredRebirths = 4, UnlockCost = 150000000, Center = Vector3.new(-265, 4, 0), Radius = 62,
 		Color = Color3.fromRGB(150, 165, 255), Tagline = "Where the frogs glow at night" },
 }
 
@@ -193,7 +201,11 @@ function GameConfig.EggPrice(eggIndex: number, bought: number): number
 end
 
 function GameConfig.RebirthCost(rebirths: number): number
-	return math.floor(GameConfig.RebirthBaseCost * GameConfig.RebirthCostGrowth ^ rebirths)
+	local t = GameConfig.RebirthCosts
+	if rebirths < #t then
+		return t[rebirths + 1]
+	end
+	return math.floor(t[#t] * GameConfig.RebirthCostTail ^ (rebirths - #t + 1))
 end
 
 function GameConfig.Multiplier(rebirths: number): number
@@ -213,10 +225,11 @@ function GameConfig.IndexEntries(): { number }
 	return list
 end
 
--- Daily streak rewards (coins are multiplied by the rebirth multiplier)
+-- Daily streak rewards: Minutes of current income (floor: Coins x rebirth multiplier), so they stay
+-- meaningful at every stage of the game.
 GameConfig.DailyRewards = {
-	{ Coins = 250 }, { Coins = 500 }, { Coins = 1000 }, { Coins = 2000 },
-	{ Coins = 4000 }, { Coins = 8000 }, { Coins = 15000, FreeRareEggs = 1 },
+	{ Coins = 250, Minutes = 3 }, { Coins = 500, Minutes = 5 }, { Coins = 1000, Minutes = 8 }, { Coins = 2000, Minutes = 12 },
+	{ Coins = 4000, Minutes = 15 }, { Coins = 8000, Minutes = 20 }, { Coins = 15000, Minutes = 30, FreeRareEggs = 1 },
 }
 
 -- Offline earnings

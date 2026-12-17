@@ -56,6 +56,7 @@ function MonetizationService.SetupPlayer(player: Player)
 
 	player:SetAttribute("OwnsCash2x", ownsPass(player, MonetizationConfig.Passes.Cash2x.Id))
 	player:SetAttribute("OwnsAutoCollect", ownsPass(player, MonetizationConfig.Passes.AutoCollect.Id))
+	player:SetAttribute("OwnsPlotSlots", ownsPass(player, MonetizationConfig.Passes.PlotSlots.Id))
 	applyPassPerks(player)
 end
 
@@ -79,6 +80,11 @@ function MonetizationService.Prompt(player: Player, kind: any, key: any)
 		end
 		if product.PaidRandomRelated and player:GetAttribute("PaidRandomRestricted") then
 			Notify:FireClient(player, "error", "Not available in your region")
+			return
+		end
+		local data = DataService.Get(player)
+		if product.OneTime and data and data.StarterPack then
+			Notify:FireClient(player, "info", "You already own the " .. product.Name)
 			return
 		end
 		MarketplaceService:PromptProductPurchase(player, product.Id)
@@ -117,7 +123,28 @@ local function registerHandlers()
 	local P = MonetizationConfig.Products
 	if P.CoinPack.Id ~= 0 then
 		productHandlers[P.CoinPack.Id] = function(player, data)
-			data.Coins += math.floor(MonetizationConfig.CoinPackBase * GameConfig.Multiplier(data.Rebirths))
+			local floor = MonetizationConfig.CoinPackBase * GameConfig.Multiplier(data.Rebirths)
+			data.Coins += math.floor(math.max(floor, GameService.IncomePerSecond(player) * MonetizationConfig.CoinPackSeconds))
+			return true
+		end
+	end
+	local function incomeCoins(player: Player, data: any, seconds: number): number
+		local floor = MonetizationConfig.CoinPackBase * GameConfig.Multiplier(data.Rebirths)
+		return math.floor(math.max(floor, GameService.IncomePerSecond(player) * seconds))
+	end
+	if P.MegaCoinPack.Id ~= 0 then
+		productHandlers[P.MegaCoinPack.Id] = function(player, data)
+			data.Coins += incomeCoins(player, data, MonetizationConfig.MegaCoinPackSeconds)
+			return true
+		end
+	end
+	if P.StarterPack.Id ~= 0 then
+		-- if somehow bought twice, still grant (the purchase went through)
+		productHandlers[P.StarterPack.Id] = function(player, data)
+			data.StarterPack = true
+			data.LuckBoostUntil = math.max(os.time(), data.LuckBoostUntil or 0) + MonetizationConfig.LuckBoostSeconds
+			data.FreeRareEggs = (data.FreeRareEggs or 0) + 1
+			data.Coins += incomeCoins(player, data, MonetizationConfig.CoinPackSeconds)
 			return true
 		end
 	end
@@ -192,6 +219,8 @@ function MonetizationService.Start()
 			player:SetAttribute("OwnsCash2x", true)
 		elseif passId == MonetizationConfig.Passes.AutoCollect.Id then
 			player:SetAttribute("OwnsAutoCollect", true)
+		elseif passId == MonetizationConfig.Passes.PlotSlots.Id then
+			player:SetAttribute("OwnsPlotSlots", true)
 		end
 		applyPassPerks(player)
 	end)
