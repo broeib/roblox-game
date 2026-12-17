@@ -17,11 +17,18 @@ for _, z in { -1, 6.5, 14 } do
 		table.insert(SLOTS, Vector3.new(x, 0, z))
 	end
 end
--- +3 Plot Slots pass: a front row toward the entrance
-for _, x in { 0, -12, 12 } do
+-- +3 Plot Slots pass + R10 milestone slot: a front row toward the entrance
+for _, x in { 0, -12, 12, -6 } do
 	table.insert(SLOTS, Vector3.new(x, 0, -8.5))
 end
-assert(#SLOTS >= GameConfig.PlotUnitCap + 3, "not enough slots for PlotUnitCap + Plot Slots pass")
+assert(#SLOTS >= GameConfig.PlotUnitCap + 4, "not enough slots for PlotUnitCap + pass + R10")
+
+-- 3 Sanctuary Trophy Pedestals at the front of the Plot (outside active cap)
+local SANCTUARY_SLOTS = {
+	Vector3.new(0, 0, -15.5),
+	Vector3.new(-9.5, 0, -15.5),
+	Vector3.new(9.5, 0, -15.5),
+}
 
 local function folderIn(parent: Instance, name: string): Folder
 	local f = parent:FindFirstChild(name)
@@ -75,6 +82,7 @@ function PlotService.Assign(player: Player): Model?
 			setSign(plot, player.DisplayName .. "'s Frogs")
 			folderIn(plot, "Units")
 			folderIn(plot, "Pearls")
+			folderIn(plot, "Sanctuary")
 			player:SetAttribute("PlotName", plot.Name)
 			return plot
 		end
@@ -94,6 +102,7 @@ function PlotService.Release(player: Player)
 	owners[player] = nil
 	folderIn(plot, "Units"):ClearAllChildren()
 	folderIn(plot, "Pearls"):ClearAllChildren()
+	folderIn(plot, "Sanctuary"):ClearAllChildren()
 	plot:SetAttribute("OwnerUserId", 0)
 	setSign(plot, "Empty Plot")
 end
@@ -154,6 +163,54 @@ function PlotService.RenderUnits(player: Player, units: { number })
 	end
 end
 
+-- Render permanent Sanctuary Trophy Pedestals at the front of the Plot.
+function PlotService.RenderSanctuary(player: Player, codes: { number }, unlockedSlots: number?)
+	local plot = owners[player]
+	if not plot then
+		return
+	end
+	local floor = plot:FindFirstChild("PlotFloor") :: BasePart
+	local folder = folderIn(plot, "Sanctuary")
+	folder:ClearAllChildren()
+	local slotCount = unlockedSlots or #codes
+	local skinKey = player:GetAttribute("EquippedSkin") or ""
+	local skin = MonetizationConfig.SkinByKey(skinKey)
+	for i = 1, math.min(slotCount, #SANCTUARY_SLOTS) do
+		local slot = SANCTUARY_SLOTS[i]
+		local worldSlot = (floor.CFrame * CFrame.new(slot)).Position
+		local ground = PlotService.GroundPoint(plot, worldSlot)
+		local ped = Instance.new("Part")
+		ped.Name = "Pedestal" .. i
+		ped.Shape = Enum.PartType.Cylinder
+		ped.Size = Vector3.new(1.1, 4.4, 4.4)
+		ped.Material = Enum.Material.Marble
+		ped.Color = Color3.fromRGB(255, 240, 200)
+		ped.Anchored = true
+		ped.CanCollide = false
+		ped.CFrame = CFrame.new(ground + Vector3.new(0, 0.55, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		ped.Parent = folder
+		local trim = Instance.new("Part")
+		trim.Name = "PedestalTrim" .. i
+		trim.Shape = Enum.PartType.Cylinder
+		trim.Size = Vector3.new(0.22, 4.7, 4.7)
+		trim.Material = Enum.Material.Neon
+		trim.Color = Color3.fromRGB(255, 210, 75)
+		trim.Anchored = true
+		trim.CanCollide = false
+		trim.CFrame = CFrame.new(ground + Vector3.new(0, 1.08, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		trim.Parent = folder
+		local code = codes[i]
+		if code then
+			local model = UnitVisuals.Build(code, skin and skinKey, skin and skin.Color)
+			local facing = (floor.CFrame * CFrame.new(slot + Vector3.new(0, 0, -10))).Position
+			local top = ground + Vector3.new(0, 1.15, 0)
+			model:PivotTo(CFrame.lookAt(top, Vector3.new(facing.X, top.Y, facing.Z)))
+			model:SetAttribute("IsSanctuary", true)
+			model.Parent = folder
+		end
+	end
+end
+
 function PlotService.ClearPearls(player: Player)
 	local plot = owners[player]
 	if plot then
@@ -199,17 +256,20 @@ local function spawnPearl(plot: Model, unit: Model, value: number, tier: number)
 end
 
 -- Called by the server heartbeat; drops pearls from every frog whose timer elapsed.
-function PlotService.TickDrops(now: number)
+function PlotService.TickDrops(now: number, eventDropMult: number?)
+	local dropBoost = eventDropMult or 1
 	for owner, plot in owners do
 		local unitsFolder = plot:FindFirstChild("Units")
-		local interval = owner:GetAttribute("DropInterval") or GameConfig.DropInterval -- Frog Speed upgrade
+		local baseInterval = owner:GetAttribute("DropInterval") or GameConfig.DropInterval -- Frog Speed upgrade
+		local interval = baseInterval / dropBoost
+		local maxEggMult = owner:GetAttribute("MaxEggMult") :: number?
 		if unitsFolder then
 			for _, unit in unitsFolder:GetChildren() do
 				local nextDrop = unit:GetAttribute("NextDrop") or 0
 				if now >= nextDrop then
 					unit:SetAttribute("NextDrop", now + interval)
 					local code = unit:GetAttribute("Code") or 11
-					spawnPearl(plot, unit, GameConfig.UnitValue(code), unit:GetAttribute("Tier") or 1)
+					spawnPearl(plot, unit, GameConfig.EffectiveUnitValue(code, maxEggMult), unit:GetAttribute("Tier") or 1)
 				end
 			end
 		end

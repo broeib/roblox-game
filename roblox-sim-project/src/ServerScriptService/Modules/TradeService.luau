@@ -43,11 +43,19 @@ local function partner(t: Trade, p: Player): Player
 	return if t.a == p then t.b else t.a
 end
 
--- multiset subset: every code in offer is backed by a distinct owned frog
-local function hasAll(units: { number }, offer: { number }): boolean
+-- multiset subset: every code in offer is backed by a distinct owned, UNLOCKED frog
+local function hasAll(units: { number }, offer: { number }, locked: { [string]: number }?): boolean
 	local counts: { [number]: number } = {}
 	for _, c in units do
 		counts[c] = (counts[c] or 0) + 1
+	end
+	if locked then
+		for k, n in locked do
+			local c = tonumber(k)
+			if c and counts[c] then
+				counts[c] = math.max(0, counts[c] - n)
+			end
+		end
 	end
 	for _, c in offer do
 		if (counts[c] or 0) <= 0 then
@@ -126,8 +134,8 @@ local function validate(t: Trade): (boolean, string?)
 		if not d then
 			return false, "Trade failed - try again"
 		end
-		if not hasAll(d.Units, t.offers[p]) then
-			return false, p.DisplayName .. " no longer has those frogs"
+		if not hasAll(d.Units, t.offers[p], d.Locked) then
+			return false, p.DisplayName .. " no longer has those unlocked frogs"
 		end
 		local sim = table.clone(d.Units)
 		for _, c in t.offers[p] do
@@ -168,6 +176,11 @@ local function execute(t: Trade)
 		end
 		local newCodes = {}
 		local function discover(c: number)
+			local eggIdx = GameConfig.Decode(c)
+			local egg = GameConfig.Eggs[eggIdx]
+			if egg and not GameService.EggAvailable(d, egg) then
+				return -- ADR-0002: soft-capped traded frog doesn't grant Index bonus until Egg Family is unlocked
+			end
 			for _, k in { c, c % 100 } do -- mutated frogs also fill their base Index entry
 				if not d.Index[tostring(k)] then
 					d.Index[tostring(k)] = true
@@ -186,7 +199,7 @@ local function execute(t: Trade)
 			discover(m[2])
 		end
 		d.TradesDone = (d.TradesDone or 0) + 1
-		if (tonumber(d.Buddy) or 0) > 0 and not table.find(d.Units, d.Buddy) then
+		if (tonumber(d.Buddy) or 0) > 0 and not table.find(d.Units, d.Buddy) and not table.find(d.Sanctuary or {}, d.Buddy) then
 			d.Buddy = 0
 		end
 		results[p] = { gave = t.offers[p], got = t.offers[o], merges = merges, newCodes = newCodes, partnerName = o.DisplayName }
@@ -312,7 +325,8 @@ function TradeService.Action(player: Player, action: any, arg: any)
 				table.insert(list, c)
 			end
 			local d = DataService.Get(player)
-			if not d or not hasAll(d.Units, list) then
+			if not d or not hasAll(d.Units, list, d.Locked) then
+				Notify:FireClient(player, "error", "Unlock a frog in My Frogs before trading it")
 				return
 			end
 			t.offers[player] = list

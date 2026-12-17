@@ -12,9 +12,9 @@ local GameService = require(ServerScriptService.Modules.GameService)
 local CodeService = {}
 
 CodeService.Codes = {
-	FROGLUCK = { Coins = 500, FreeRareEggs = 1, Source = "TikTok Video 1" },
-	SECRETFROG = { Coins = 500, FreeRareEggs = 1, Source = "TikTok Video 2" },
-	MOCHIWIN = { Coins = 500, FreeRareEggs = 1, Source = "TikTok Video 3" },
+	FROGLUCK = { Coins = 150, FreeRareEggs = 1, LuckMinutes = 10, Source = "TikTok Video 1" },
+	SECRETFROG = { Coins = 150, FreeRareEggs = 1, LuckMinutes = 10, Source = "TikTok Video 2" },
+	MOCHIWIN = { Coins = 150, FreeRareEggs = 1, LuckMinutes = 10, Source = "TikTok Video 3" },
 }
 
 local tally: DataStore? = nil
@@ -48,6 +48,9 @@ function CodeService.Redeem(player: Player, raw: any): (boolean, string)
 	data.RedeemedCodes[code] = os.time()
 	data.Coins += reward.Coins
 	data.FreeRareEggs = (data.FreeRareEggs or 0) + reward.FreeRareEggs
+	if reward.LuckMinutes and reward.LuckMinutes > 0 then
+		data.LuckBoostUntil = math.max(os.time(), data.LuckBoostUntil or 0) + reward.LuckMinutes * 60
+	end
 	GameService.Sync(player)
 
 	pcall(function()
@@ -63,7 +66,7 @@ function CodeService.Redeem(player: Player, raw: any): (boolean, string)
 		end)
 	end
 	print(string.format("[Codes] %d redeemed %s (%s)", player.UserId, code, reward.Source))
-	return true, string.format("+%d Coins + %d FREE Rare Egg!", reward.Coins, reward.FreeRareEggs)
+	return true, string.format("+%d Coins + %d FREE Rare Egg + %dm 2x Luck!", reward.Coins, reward.FreeRareEggs, reward.LuckMinutes or 0)
 end
 
 -- Read current totals (e.g. from the command bar in a live server or Studio with API access)

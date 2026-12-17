@@ -110,7 +110,7 @@ local function setText(b: GuiButton, text: string)
 end
 
 ---------------------------------------------------------------- sound (Audio API, respects the SFX setting)
-local output = Instance.new("AudioDeviceOutput")
+local output = SoundService:FindFirstChildOfClass("AudioDeviceOutput") or Instance.new("AudioDeviceOutput")
 output.Parent = SoundService
 local function sfx(id: string, speed: number?)
 	if player:GetAttribute("SettingSfx") == false then
@@ -135,7 +135,7 @@ end
 local toast = label(gui, {
 	Name = "SocialToast",
 	AnchorPoint = Vector2.new(0.5, 0),
-	Position = UDim2.new(0.5, 0, 0, 150),
+	Position = UDim2.new(0.5, 0, 0, 200),
 	Size = UDim2.fromOffset(560, 40),
 	Text = "",
 	Visible = false,
@@ -778,8 +778,8 @@ local function render()
 			table.remove(new, i)
 			TradeAction:FireServer("offer", new)
 		end
-	end, MAX_ITEMS + 1)
-	fillGrid(theirGrid, theirs, nil, MAX_ITEMS + 1)
+	end, MAX_ITEMS)
+	fillGrid(theirGrid, theirs, nil, MAX_ITEMS)
 	local mv, tv = totalValue(mine), totalValue(theirs)
 	myValue.Text = "Value: " .. mv
 	theirValue.Text = "Value: " .. tv

@@ -86,8 +86,12 @@ local function applyMood(id: string)
 			table.insert(moodTweens, t)
 		end
 	end
-	-- ClockTime wraps at 24, so tween the long way round only when needed
-	tw(Lighting, { ClockTime = target.ClockTime, Brightness = target.Brightness, Ambient = target.Ambient, OutdoorAmbient = target.OutdoorAmbient })
+	-- ClockTime: handle 24h wraparound smoothly when entering Lagoon night (e.g. 14.5 -> 24.3 -> 0.3)
+	local ctTarget = target.ClockTime
+	if math.abs(Lighting.ClockTime - ctTarget) > 12 then
+		Lighting.ClockTime = if Lighting.ClockTime > ctTarget then Lighting.ClockTime - 24 else Lighting.ClockTime + 24
+	end
+	tw(Lighting, { ClockTime = ctTarget, Brightness = target.Brightness, Ambient = target.Ambient, OutdoorAmbient = target.OutdoorAmbient })
 	if atmosphere then
 		tw(atmosphere, { Color = target.AtmColor, Decay = target.AtmDecay, Density = target.AtmDensity, Haze = target.AtmHaze })
 	end
@@ -183,7 +187,11 @@ local function unlockedSet(): { [string]: boolean }
 	return t
 end
 local function abbreviate(n: number): string
-	if n >= 1e6 then
+	if n >= 1e12 then
+		return string.format("%gT", math.floor(n / 1e11) / 10)
+	elseif n >= 1e9 then
+		return string.format("%gB", math.floor(n / 1e8) / 10)
+	elseif n >= 1e6 then
 		return string.format("%gM", math.floor(n / 1e5) / 10)
 	elseif n >= 1e3 then
 		return string.format("%gK", math.floor(n / 1e2) / 10)

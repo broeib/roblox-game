@@ -59,6 +59,7 @@ function MonetizationService.SetupPlayer(player: Player)
 	player:SetAttribute("OwnsCash2x", ownsPass(player, MonetizationConfig.Passes.Cash2x.Id))
 	player:SetAttribute("OwnsAutoCollect", ownsPass(player, MonetizationConfig.Passes.AutoCollect.Id))
 	player:SetAttribute("OwnsPlotSlots", ownsPass(player, MonetizationConfig.Passes.PlotSlots.Id))
+	player:SetAttribute("OwnsHatch8x", ownsPass(player, MonetizationConfig.Passes.Hatch8x.Id))
 	applyPassPerks(player)
 end
 
@@ -82,6 +83,11 @@ function MonetizationService.Prompt(player: Player, kind: any, key: any)
 		end
 		if product.PaidRandomRelated and player:GetAttribute("PaidRandomRestricted") then
 			Notify:FireClient(player, "error", "Not available in your region")
+			return
+		end
+		local data = DataService.Get(player)
+		if product.OneTime and data and data.OneTimeProducts and data.OneTimeProducts[key] then
+			Notify:FireClient(player, "info", "You already own the " .. product.Name)
 			return
 		end
 		MarketplaceService:PromptProductPurchase(player, product.Id)
@@ -114,20 +120,21 @@ function MonetizationService.EquipSkin(player: Player, key: any)
 	data.EquippedSkin = (data.EquippedSkin == key) and "" or key -- tap again to unequip
 	GameService.Sync(player)
 	PlotService.RenderUnits(player, data.Units)
+	PlotService.RenderSanctuary(player, data.Sanctuary or {})
 end
 
 local function registerHandlers()
 	local P = MonetizationConfig.Products
-	if P.CoinPack.Id ~= 0 then
-		productHandlers[P.CoinPack.Id] = function(player, data)
-			local floor = MonetizationConfig.CoinPackBase * GameConfig.Multiplier(data.Rebirths)
-			data.Coins += math.floor(math.max(floor, GameService.IncomePerSecond(player) * MonetizationConfig.CoinPackSeconds))
-			return true
-		end
-	end
 	local function incomeCoins(player: Player, data: any, seconds: number): number
 		local floor = MonetizationConfig.CoinPackBase * GameConfig.Multiplier(data.Rebirths)
-		return math.floor(math.max(floor, GameService.IncomePerSecond(player) * seconds))
+		local rate = math.max(GameService.IncomePerSecond(player), data.PeakIncomeThisRebirth or 0)
+		return math.floor(math.max(floor, rate * seconds))
+	end
+	if P.CoinPack.Id ~= 0 then
+		productHandlers[P.CoinPack.Id] = function(player, data)
+			data.Coins += incomeCoins(player, data, MonetizationConfig.CoinPackSeconds)
+			return true
+		end
 	end
 	if P.MegaCoinPack.Id ~= 0 then
 		productHandlers[P.MegaCoinPack.Id] = function(player, data)
@@ -149,9 +156,10 @@ local function registerHandlers()
 			return true
 		end
 	end
-	if P.RebirthSkip.Id ~= 0 then
-		productHandlers[P.RebirthSkip.Id] = function(player, data)
-			return GameService.Rebirth(player, true)
+	if P.SuperLuck and P.SuperLuck.Id ~= 0 then
+		productHandlers[P.SuperLuck.Id] = function(player, data)
+			data.SuperLuckUntil = math.max(os.time(), data.SuperLuckUntil or 0) + MonetizationConfig.SuperLuckSeconds
+			return true
 		end
 	end
 	for _, skin in MonetizationConfig.Skins do
@@ -160,6 +168,7 @@ local function registerHandlers()
 				data.OwnedSkins[skin.Key] = true
 				data.EquippedSkin = skin.Key
 				PlotService.RenderUnits(player, data.Units)
+				PlotService.RenderSanctuary(player, data.Sanctuary or {})
 				return true
 			end
 		end
@@ -260,6 +269,8 @@ function MonetizationService.Start()
 			player:SetAttribute("OwnsAutoCollect", true)
 		elseif passId == MonetizationConfig.Passes.PlotSlots.Id then
 			player:SetAttribute("OwnsPlotSlots", true)
+		elseif passId == MonetizationConfig.Passes.Hatch8x.Id and passId ~= 0 then
+			player:SetAttribute("OwnsHatch8x", true)
 		end
 		applyPassPerks(player)
 	end)

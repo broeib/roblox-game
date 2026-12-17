@@ -10,15 +10,16 @@ MonetizationConfig.Passes = {
 	Cash2x = { Id = 2127344541, Name = "2x Cash", Description = "Double every sell, forever.", PriceRobux = 199 },
 	AutoCollect = { Id = 2128094367, Name = "Auto-Collect", Description = "Pearls fly to you from anywhere.", PriceRobux = 149 },
 	PlotSlots = { Id = 2123723803, Name = "+3 Plot Slots", Description = "Keep 15 frogs on your plot instead of 12, forever.", PriceRobux = 299 },
+	Hatch8x = { Id = 2129014440, Name = "8x Hatch", Description = "Hatch up to 8 eggs at once, forever.", PriceRobux = 249 },
 }
 MonetizationConfig.PlotSlotsBonus = 3
 
 -- DEVELOPER PRODUCTS (repeatable)
 MonetizationConfig.Products = {
 	CoinPack = { Id = 3747023893, Name = "Coin Pack", Description = "15 minutes of coins, instantly.", PriceRobux = 49, PaidRandomRelated = true },
-	LuckBoost = { Id = 3747023909, Name = "Luck Boost", Description = "2x rare hatch odds for 15 minutes.", PriceRobux = 79, PaidRandomRelated = true },
-	RebirthSkip = { Id = 3747023917, Name = "Rebirth Skip", Description = "Rebirth instantly, no coins needed. Your Plot returns to one starter Frog.", PriceRobux = 99 },
-	MegaCoinPack = { Id = 3747203929, Name = "Mega Coin Pack", Description = "1 hour of coins, instantly.", PriceRobux = 199, PaidRandomRelated = true },
+	LuckBoost = { Id = 3747023909, Name = "Luck Boost", Description = "2x rare & mutation odds for 15 minutes.", PriceRobux = 79, PaidRandomRelated = true },
+	SuperLuck = { Id = 3747023917, Name = "Super Luck", Description = "4x rare & mutation odds for 15 minutes.", PriceRobux = 99, PaidRandomRelated = true },
+	MegaCoinPack = { Id = 3747203929, Name = "Mega Coin Pack", Description = "90 minutes of coins, instantly.", PriceRobux = 199, PaidRandomRelated = true },
 }
 
 -- Place version 40 sold this (luck + a Rare Egg + coins). It is not offered: a Robux product
@@ -37,8 +38,9 @@ MonetizationConfig.Skins = {
 
 MonetizationConfig.CoinPackBase = 2500 -- floor, x rebirth multiplier
 MonetizationConfig.CoinPackSeconds = 15 * 60 -- grants this many seconds of current income
-MonetizationConfig.MegaCoinPackSeconds = 60 * 60
+MonetizationConfig.MegaCoinPackSeconds = 90 * 60
 MonetizationConfig.LuckBoostSeconds = 15 * 60
+MonetizationConfig.SuperLuckSeconds = 15 * 60
 
 function MonetizationConfig.SkinByKey(key: string)
 	for _, s in MonetizationConfig.Skins do

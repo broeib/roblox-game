@@ -15,6 +15,17 @@ local TradeService = require(ServerScriptService.Modules.TradeService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Notify = Remotes.Notify :: RemoteEvent
+local function ensureRemote(name: string): RemoteEvent
+	local r = Remotes:FindFirstChild(name)
+	if not r then
+		r = Instance.new("RemoteEvent")
+		r.Name = name
+		r.Parent = Remotes
+	end
+	return r :: RemoteEvent
+end
+local FrogAction = ensureRemote("FrogAction")
+local TeleportRemote = ensureRemote("Teleport")
 
 local sellZone = workspace:WaitForChild("SellRing"):WaitForChild("SellZone") :: BasePart
 
@@ -76,6 +87,7 @@ local function startGameplay(player: Player)
 	MonetizationService.SetupPlayer(player) -- passes + policy
 	GameService.Sync(player)
 	PlotService.RenderUnits(player, data.Units)
+	PlotService.RenderSanctuary(player, data.Sanctuary or {}, GameConfig.SanctuarySlots(data.Rebirths or 0))
 	ready[player] = true
 	player:SetAttribute("Ready", true)
 	teleportToPlot(player)
@@ -158,14 +170,8 @@ end);
 	return CodeService.Redeem(player, code)
 end;
 (Remotes.UseFreeEgg :: RemoteEvent).OnServerEvent:Connect(function(player, releaseCode)
-	local data = DataService.Get(player)
-	if not ready[player] or not data or (data.FreeRareEggs or 0) <= 0 then
-		return
-	end
-	local ok = GameService.Hatch(player, { free = true, minTier = 3, release = tonumber(releaseCode) })
-	if ok then
-		data.FreeRareEggs -= 1
-		GameService.Sync(player)
+	if ready[player] then
+		GameService.HatchFreeRare(player, tonumber(releaseCode))
 	end
 end);
 (Remotes.ClaimDaily :: RemoteEvent).OnServerEvent:Connect(function(player)
@@ -177,8 +183,8 @@ end);
 	GameService.SetSetting(player, key, value)
 end)
 
--- Buying eggs: proximity prompt at each pedestal OR the HUD button (mobile-friendly)
-local function requestEgg(player: Player, eggIndex: any)
+-- Buying eggs: proximity prompt at each pedestal OR the HUD button (supports 1x/3x/8x multi-hatch)
+local function requestEgg(player: Player, eggIndex: any, count: any)
 	if not ready[player] then
 		return
 	end
@@ -195,10 +201,10 @@ local function requestEgg(player: Player, eggIndex: any)
 	end
 	local now = os.clock()
 	-- Limit successful hatches. A "pick a frog" reply does not count, so the tap that follows can land.
-	if now - (lastEggRequest[player] or 0) < 0.35 then
+	if now - (lastEggRequest[player] or 0) < 0.3 then
 		return
 	end
-	if GameService.Hatch(player, { egg = idx, release = release }) then
+	if GameService.Hatch(player, { egg = idx, release = release, count = tonumber(count) or 1 }) then
 		lastEggRequest[player] = now
 	end
 end
@@ -259,6 +265,163 @@ end);
 (Remotes.RequestRebirth :: RemoteEvent).OnServerEvent:Connect(function(player)
 	if ready[player] then
 		GameService.Rebirth(player, false)
+	end
+end)
+
+FrogAction.OnServerEvent:Connect(function(player, action, arg)
+	if not ready[player] or typeof(action) ~= "string" then
+		return
+	end
+	if action == "lock" then
+		GameService.ToggleLock(player, arg)
+	elseif action == "release" then
+		GameService.ReleaseFrog(player, arg)
+	elseif action == "pinSanctuary" then
+		GameService.PinSanctuary(player, arg)
+	elseif action == "unpinSanctuary" then
+		GameService.UnpinSanctuary(player, arg)
+	end
+end)
+
+TeleportRemote.OnServerEvent:Connect(function(player, dest)
+	if not ready[player] or typeof(dest) ~= "string" then
+		return
+	end
+	local char = player.Character
+	if not char then
+		return
+	end
+	if dest == "Plot" then
+		teleportToPlot(player)
+	elseif dest == "Sell" then
+		char:PivotTo(CFrame.new(sellZone.Position + Vector3.new(0, 3, 10), sellZone.Position))
+	else
+		local area = GameConfig.AreaById(dest)
+		local data = DataService.Get(player)
+		if area and data then
+			if GameService.AreaUnlocked(data, area.Id) then
+				char:PivotTo(CFrame.new(area.Center + Vector3.new(0, 5, -18), area.Center))
+			else
+				Notify:FireClient(player, "error", "Open the " .. area.Name .. " gate first!")
+			end
+		end
+	end
+end)
+
+---------------------------------------------------------------- Procedural Area Sell Rings
+local areaSellRings: { { area: any, pos: Vector3 } } = {}
+do
+	local folder = workspace:FindFirstChild("AreaSellRings") or Instance.new("Folder")
+	folder.Name = "AreaSellRings"
+	folder:ClearAllChildren()
+	folder.Parent = workspace
+	for _, area in GameConfig.Areas do
+		if area.SellPos then
+			local pos = area.SellPos
+			local ring = Instance.new("Part")
+			ring.Name = area.Id .. "SellRing"
+			ring.Shape = Enum.PartType.Cylinder
+			ring.Size = Vector3.new(0.4, GameConfig.SellRadius * 2, GameConfig.SellRadius * 2)
+			ring.Material = Enum.Material.Neon
+			ring.Color = area.Color
+			ring.Transparency = 0.45
+			ring.Anchored = true
+			ring.CanCollide = false
+			ring.CFrame = CFrame.new(pos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			ring.Parent = folder
+			local bb = Instance.new("BillboardGui")
+			bb.Size = UDim2.fromScale(7, 2.2)
+			bb.StudsOffsetWorldSpace = Vector3.new(0, 4.5, 0)
+			bb.MaxDistance = 75
+			bb.LightInfluence = 0
+			bb.Parent = ring
+			local tl = Instance.new("TextLabel")
+			tl.Size = UDim2.fromScale(1, 1)
+			tl.BackgroundTransparency = 1
+			tl.Font = Enum.Font.FredokaOne
+			tl.TextScaled = true
+			tl.TextColor3 = Color3.fromRGB(255, 240, 120)
+			tl.TextStrokeTransparency = 0.25
+			tl.Text = string.format("SELL (+%d%%)", math.floor((area.SellBonus - 1) * 100 + 0.5))
+			tl.Parent = bb
+			table.insert(areaSellRings, { area = area, pos = pos })
+		end
+	end
+end
+
+---------------------------------------------------------------- Server-Wide World Events
+local eventPearlsFolder = workspace:FindFirstChild("EventPearls") or Instance.new("Folder")
+eventPearlsFolder.Name = "EventPearls"
+eventPearlsFolder:ClearAllChildren()
+eventPearlsFolder.Parent = workspace
+
+local eventRng = Random.new()
+local function clearEventPearls()
+	eventPearlsFolder:ClearAllChildren()
+end
+
+local function spawnEventPearl(ev: any)
+	if #eventPearlsFolder:GetChildren() >= 18 then
+		return
+	end
+	local center = Vector3.new(0, 4.5, 0)
+	local radius = 38
+	if ev.Area then
+		local area = GameConfig.AreaById(ev.Area)
+		if area then
+			center = area.Center + Vector3.new(0, 0.8, 0)
+			radius = area.Radius - 14
+		end
+	end
+	local a = eventRng:NextNumber(0, math.pi * 2)
+	local r = eventRng:NextNumber(8, radius)
+	local p = Instance.new("Part")
+	p.Name = "EventPearl"
+	p.Shape = Enum.PartType.Ball
+	p.Size = Vector3.new(1.8, 1.8, 1.8)
+	p.Material = Enum.Material.Neon
+	p.Color = ev.Color
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CFrame = CFrame.new(center + Vector3.new(math.cos(a) * r, 0.9, math.sin(a) * r))
+	p.Parent = eventPearlsFolder
+end
+
+task.spawn(function()
+	local eventIndex = 0
+	task.wait(75) -- first event triggers shortly after server boot
+	while true do
+		eventIndex = (eventIndex % #GameConfig.WorldEvents) + 1
+		local ev = GameConfig.WorldEvents[eventIndex]
+		local untilTime = os.time() + GameConfig.WorldEventDuration
+		GameService.ActiveWorldEvent = ev
+		workspace:SetAttribute("WorldEventId", ev.Id)
+		workspace:SetAttribute("WorldEventName", ev.Name)
+		workspace:SetAttribute("WorldEventDesc", ev.Desc)
+		workspace:SetAttribute("WorldEventArea", ev.Area or "")
+		workspace:SetAttribute("WorldEventUntil", untilTime)
+		for p in ready do
+			GameService.Sync(p)
+		end
+		Notify:FireAllClients("worldEvent", { id = ev.Id, name = ev.Name, desc = ev.Desc, area = ev.Area })
+		local endClock = os.clock() + GameConfig.WorldEventDuration
+		while os.clock() < endClock do
+			spawnEventPearl(ev)
+			task.wait(3)
+		end
+		GameService.ActiveWorldEvent = nil
+		workspace:SetAttribute("WorldEventId", "")
+		workspace:SetAttribute("WorldEventName", "")
+		workspace:SetAttribute("WorldEventDesc", "")
+		workspace:SetAttribute("WorldEventArea", "")
+		workspace:SetAttribute("WorldEventUntil", 0)
+		clearEventPearls()
+		for p in ready do
+			GameService.Sync(p)
+		end
+		task.wait(GameConfig.WorldEventInterval)
 	end
 end)
 
@@ -339,9 +502,11 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	accum = 0
-	PlotService.TickDrops(os.clock())
+	local ev = GameService.ActiveWorldEvent
+	PlotService.TickDrops(os.clock(), ev and ev.DropMult or 1)
 	local sellPos = sellZone.Position
 	for player in ready do
+		GameService.TickPlaytime(player, 0.2)
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local autoCollect = player:GetAttribute("AutoCollect") == true
@@ -356,9 +521,39 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 		if hrp then
 			local p = hrp.Position
+			-- collect bonus World Event pearls within CollectRadius
+			if ev and #eventPearlsFolder:GetChildren() > 0 then
+				local r2 = ((player:GetAttribute("CollectRadius") or GameConfig.CollectRadius) + 2) ^ 2
+				local maxEggMult = player:GetAttribute("MaxEggMult") or 1
+				local evGot = 0
+				local evFx = {}
+				for _, ep in eventPearlsFolder:GetChildren() do
+					local part = ep :: BasePart
+					local dp = part.Position - p
+					if dp.X * dp.X + dp.Z * dp.Z <= r2 and math.abs(dp.Y) < 10 then
+						evGot += 20 * maxEggMult
+						table.insert(evFx, { part.Position, part.Color })
+						part:Destroy()
+					end
+				end
+				if evGot > 0 then
+					GameService.AddCarried(player, evGot)
+					Notify:FireClient(player, "collect", { amount = evGot, fx = evFx })
+				end
+			end
 			local d = p - sellPos
 			if d.X * d.X + d.Z * d.Z <= GameConfig.SellRadius ^ 2 and math.abs(d.Y) < 10 then
-				GameService.Sell(player)
+				GameService.Sell(player, 1)
+			else
+				for _, sr in areaSellRings do
+					local sd = p - sr.pos
+					if sd.X * sd.X + sd.Z * sd.Z <= GameConfig.SellRadius ^ 2 and math.abs(sd.Y) < 10 then
+						if GameService.AreaUnlocked(DataService.Get(player), sr.area.Id) then
+							GameService.Sell(player, sr.area.SellBonus)
+						end
+						break
+					end
+				end
 			end
 			-- which pond area they're in (HUD swaps egg tabs; locked areas bounce you back to the gate)
 			local area = GameConfig.AreaAt(p)

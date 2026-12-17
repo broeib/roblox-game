@@ -48,18 +48,26 @@ local function defaultData()
 		EquippedSkin = "",
 		FreeRareEggs = 0,
 		LuckBoostUntil = 0,
+		SuperLuckUntil = 0,
 		ProcessedReceipts = {},
 		Tutorial = 1, -- current onboarding step (#Tutorial + 1 = done)
 		DailyStreak = 0,
 		LastDailyDay = 0,
 		LastSeen = 0,
 		LifetimeCoins = 0,
-		Settings = { Music = true, Sfx = true, LowFx = false },
+		Settings = { Music = true, Sfx = true, LowFx = false, FastHatch = false },
 		Upgrades = {}, -- [upgradeId] = level (kept through rebirth)
 		Buddy = 0, -- 0 = auto (best frog), -1 = hidden, else a unit code
 		TradesDone = 0,
 		StarterPack = false, -- set if a retired Starter Pack receipt was granted (coins only)
+		OneTimeProducts = {}, -- [productKey] = true
 		Areas = {}, -- [areaId] = true once the gate is opened (kept through rebirth)
+		Sanctuary = {}, -- permanent trophy frog codes (kept through rebirth)
+		Locked = {}, -- [tostring(code)] = locked count (protected from auto-release & trade)
+		PeakIncomeThisRebirth = 0, -- prevents post-rebirth Coin Pack trap
+		GiftDay = 0, -- UTC day for persisted Playtime Gifts
+		GiftPlaySeconds = 0, -- accumulated play seconds today
+		GiftsClaimed = {}, -- [tostring(index)] = true
 	}
 end
 
@@ -87,9 +95,16 @@ local function reconcile(data: any)
 	if #data.Units == 0 then
 		data.Units = { 11 } -- never soft-lock
 	end
+	if data.StarterPack then
+		data.OneTimeProducts.StarterPack = true
+	end
 	for _, u in data.Units do
 		data.Index[tostring(u)] = true
 		data.Index[tostring(u % 100)] = true -- base entry for mutated frogs
+	end
+	for _, u in data.Sanctuary do
+		data.Index[tostring(u)] = true
+		data.Index[tostring(u % 100)] = true
 	end
 	if data.Version < 2 and data.TotalHatched > 0 then
 		data.Tutorial = math.max(data.Tutorial, data.Rebirths > 0 and #GameConfig.Tutorial + 1 or 4)

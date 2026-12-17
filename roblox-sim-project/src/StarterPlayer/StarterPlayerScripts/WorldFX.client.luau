@@ -238,9 +238,9 @@ for _, a in { "Rebirths", "Coins", "Areas", "EggPrice1", "EggPrice2", "EggPrice3
 	player:GetAttributeChangedSignal(a):Connect(refreshSigns)
 end
 task.spawn(function()
-	for _ = 1, 20 do
+	while true do
 		refreshSigns()
-		task.wait(3)
+		task.wait(5)
 	end
 end)
 

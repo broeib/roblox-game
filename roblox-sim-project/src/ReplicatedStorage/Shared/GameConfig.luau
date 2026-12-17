@@ -15,17 +15,59 @@ GameConfig.CollectRadius = 6
 GameConfig.SellRadius = 8
 
 -- Rebirth
--- Rebirth cost per run, calibrated by simulation so each run takes a bit longer than the last
--- (about 5, 9, 15, 22, 30, 40, 50, 60, 70, 85 active minutes, then x1.2 per run) instead of the
--- old 2500 * 2.5^R curve, which let players reach the Rainbow Egg in ~30 min and then hit a wall.
+-- Rebirth cost per run, calibrated by simulation (including Sanctuary passive buffs & Index milestones)
 GameConfig.RebirthCosts = {
-	1e3, 75e3, 1.6e6, 180e6, 400e6, 1.2e9, 4.5e9, 6.5e9, 9e9, 11e9,
-	16e9, 20e9, 25e9, 35e9, 40e9, 60e9, 75e9, 100e9, 125e9, 160e9,
-	200e9, 280e9, 350e9, 480e9, 600e9, 700e9, 800e9, 925e9, 1.15e12, 1.45e12,
+	1e3, 85e3, 2e6, 220e6, 550e6, 1.8e9, 6.5e9, 10e9, 15e9, 20e9,
+	30e9, 40e9, 55e9, 75e9, 95e9, 140e9, 190e9, 260e9, 350e9, 460e9,
+	600e9, 820e9, 1.1e12, 1.5e12, 2.0e12, 2.6e12, 3.4e12, 4.4e12, 5.8e12, 7.5e12,
 }
-GameConfig.RebirthCostTail = 1.25 -- growth per rebirth after the table ends
+GameConfig.RebirthCostTail = 1.30 -- growth per rebirth after the table ends
 GameConfig.RebirthBaseCost = GameConfig.RebirthCosts[1]
-GameConfig.RebirthMultiplierStep = 0.5
+GameConfig.RebirthMultiplierStep = 0.6
+
+-- Rebirth milestone unlocks (R1..R10)
+GameConfig.RebirthMilestones = {
+	[1] = "Sanctuary Slot #1 + Golden Egg",
+	[2] = "3x Multi-Hatch + Lily Marsh Gate",
+	[3] = "Auto-Hatch + Cosmic Egg",
+	[4] = "Sanctuary Slot #2 + Moonlit Lagoon Gate",
+	[5] = "+15% Permanent Mutation Luck",
+	[6] = "Rainbow Egg",
+	[8] = "Sanctuary Slot #3",
+	[10] = "+1 Permanent Plot Slot",
+}
+
+function GameConfig.SanctuarySlots(rebirths: number): number
+	if rebirths >= 8 then
+		return 3
+	elseif rebirths >= 4 then
+		return 2
+	elseif rebirths >= 1 then
+		return 1
+	end
+	return 0
+end
+
+function GameConfig.MaxHatchCount(rebirths: number, ownsHatch8x: boolean?): number
+	if ownsHatch8x then
+		return 8
+	elseif rebirths >= 2 then
+		return 3
+	end
+	return 1
+end
+
+function GameConfig.AutoHatchUnlocked(rebirths: number): boolean
+	return rebirths >= 3
+end
+
+function GameConfig.RebirthPlotBonus(rebirths: number): number
+	return if rebirths >= 10 then 1 else 0
+end
+
+function GameConfig.RebirthMutationLuck(rebirths: number): number
+	return if rebirths >= 5 then 0.15 else 0
+end
 
 -- Rarity tiers
 export type Rarity = { Name: string, PearlValue: number, Color: Color3, Scale: number }
@@ -67,10 +109,33 @@ GameConfig.Eggs = {
 -- Pond areas: islands across a bridge, opened with a one-time coin unlock at the gate (kept through rebirth).
 GameConfig.Areas = {
 	{ Id = "Marsh", Name = "Lily Marsh", RequiredRebirths = 2, UnlockCost = 750000, Center = Vector3.new(265, 4, 0), Radius = 62,
-		Color = Color3.fromRGB(130, 215, 110), Tagline = "Misty reeds and lotus ponds" },
+		SellBonus = 1.15, SellPos = Vector3.new(265, 4, -22),
+		Color = Color3.fromRGB(130, 215, 110), Tagline = "Misty reeds and lotus ponds (+15% Sell)" },
 	{ Id = "Lagoon", Name = "Moonlit Lagoon", RequiredRebirths = 4, UnlockCost = 150000000, Center = Vector3.new(-265, 4, 0), Radius = 62,
-		Color = Color3.fromRGB(150, 165, 255), Tagline = "Where the frogs glow at night" },
+		SellBonus = 1.30, SellPos = Vector3.new(-265, 4, -22),
+		Color = Color3.fromRGB(150, 165, 255), Tagline = "Where the frogs glow at night (+30% Sell)" },
 }
+
+-- Server-wide timed World Events
+GameConfig.WorldEventInterval = 360 -- 6 minutes between events
+GameConfig.WorldEventDuration = 90 -- 90 seconds active
+GameConfig.WorldEvents = {
+	{ Id = "GoldenRain", Name = "Golden Rain", Area = nil, DropMult = 1.5, ValueMult = 1.5, MutationLuck = 1.0,
+		Color = Color3.fromRGB(255, 210, 60), Desc = "Hub: 1.5x drop speed & pearl value + Golden Pearls!" },
+	{ Id = "FireflySwarm", Name = "Firefly Swarm", Area = "Marsh", DropMult = 2.0, ValueMult = 1.35, MutationLuck = 1.25,
+		Color = Color3.fromRGB(145, 255, 120), Desc = "Lily Marsh: 2x drop speed + bonus Firefly Pearls!" },
+	{ Id = "LunarEclipse", Name = "Lunar Eclipse", Area = "Lagoon", DropMult = 1.25, ValueMult = 1.4, MutationLuck = 2.0,
+		Color = Color3.fromRGB(175, 140, 255), Desc = "Moonlit Lagoon: 2x Mutation odds + Star Pearls!" },
+}
+
+function GameConfig.WorldEventById(id: string?): any
+	for _, ev in GameConfig.WorldEvents do
+		if ev.Id == id then
+			return ev
+		end
+	end
+	return nil
+end
 
 function GameConfig.AreaById(id: string?): any
 	for _, a in GameConfig.Areas do
@@ -116,7 +181,31 @@ function GameConfig.RollMutation(rng: Random, kind: string, luck: number?, curre
 end
 
 GameConfig.LuckBoostMultiplier = 2
-GameConfig.IndexBonusPerEntry = 0.03 -- +3% earnings per discovered frog variant
+GameConfig.SuperLuckMultiplier = 4
+GameConfig.IndexBonusPerEntry = 0.03 -- +3% earnings per discovered base frog
+GameConfig.IndexBonusPerMutated = 0.02 -- +2% earnings per discovered mutated frog
+
+-- Frog Index milestones (total unique base + mutated discoveries)
+GameConfig.IndexMilestones = {
+	{ Count = 10, Earnings = 0.10, Luck = 0.10, Label = "+10% Coins & +10% Luck" },
+	{ Count = 20, Earnings = 0.20, Luck = 0.20, Label = "+20% Coins & +20% Luck" },
+	{ Count = 35, Earnings = 0.35, Luck = 0.35, Label = "+35% Coins & +35% Luck" },
+	{ Count = 50, Earnings = 0.55, Luck = 0.50, Label = "+55% Coins & +50% Luck" },
+	{ Count = 75, Earnings = 0.85, Luck = 0.75, Label = "+85% Coins & +75% Luck" },
+}
+
+-- Sanctuary trophy buffs (passive Earnings % and Luck % per Sanctuary Frog)
+local SANCTUARY_EARN = { 0.04, 0.07, 0.12, 0.18, 0.28, 0.45 }
+local SANCTUARY_LUCK = { 0.02, 0.04, 0.07, 0.12, 0.20, 0.35 }
+local SANCTUARY_MUT_EARN = { [0] = 1.0, [1] = 1.4, [2] = 2.0, [3] = 3.0 }
+local SANCTUARY_MUT_LUCK = { [0] = 1.0, [1] = 1.3, [2] = 1.8, [3] = 2.5 }
+
+function GameConfig.SanctuaryBuff(code: number): (number, number)
+	local _, t, m = GameConfig.Decode(code)
+	local e = (SANCTUARY_EARN[t] or 0.04) * (SANCTUARY_MUT_EARN[m] or 1.0)
+	local l = (SANCTUARY_LUCK[t] or 0.02) * (SANCTUARY_MUT_LUCK[m] or 1.0)
+	return e, l
+end
 
 -- returns eggIndex, tier, mutation (0 = none)
 function GameConfig.Decode(code: number): (number, number, number)
@@ -140,6 +229,18 @@ function GameConfig.UnitValue(code: number): number
 	local e, t, m = GameConfig.Decode(code)
 	local mut = GameConfig.Mutations[m]
 	return GameConfig.Rarities[t].PearlValue * GameConfig.Eggs[e].ValueMult * (if mut then mut.Mult else 1)
+end
+
+-- Soft-Capped Frog value: if the frog's Egg Family is not yet unlocked by the owner,
+-- its ValueMult is clamped to the owner's highest unlocked Egg Family.
+function GameConfig.EffectiveUnitValue(code: number, maxEggMult: number?): number
+	local e, t, m = GameConfig.Decode(code)
+	local mut = GameConfig.Mutations[m]
+	local eggMult = GameConfig.Eggs[e].ValueMult
+	if maxEggMult and eggMult > maxEggMult then
+		eggMult = maxEggMult
+	end
+	return GameConfig.Rarities[t].PearlValue * eggMult * (if mut then mut.Mult else 1)
 end
 
 function GameConfig.UnitName(code: number): string
@@ -372,9 +473,9 @@ GameConfig.DailyRewards = {
 	{ Coins = 4000, Minutes = 15 }, { Coins = 8000, Minutes = 20 }, { Coins = 15000, Minutes = 30, FreeRareEggs = 1 },
 }
 
--- Offline earnings
-GameConfig.OfflineMaxSeconds = 2 * 60 * 60
-GameConfig.OfflineEfficiency = 0.25
+-- Offline earnings (8 hours @ 30% = up to 2.4h active income overnight)
+GameConfig.OfflineMaxSeconds = 8 * 60 * 60
+GameConfig.OfflineEfficiency = 0.30
 
 -- Onboarding quest chain
 GameConfig.Tutorial = {

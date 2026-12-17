@@ -13,6 +13,7 @@ local Notify = Remotes:WaitForChild("Notify") :: RemoteEvent
 local HatchResult = Remotes:WaitForChild("HatchResult") :: RemoteEvent
 
 local GameService = {}
+GameService.ActiveWorldEvent = nil :: any -- set by WorldEvent loop in GameServer
 local busy: { [Player]: boolean } = {}
 local rng = Random.new()
 
@@ -108,28 +109,90 @@ function GameService.UnlockArea(player: Player, id: any): boolean
 	return true
 end
 
--- Frogs allowed on this player's plot (+3 with the Plot Slots pass)
+-- Frogs allowed on this player's plot (+3 with Plot Slots pass, +1 at Rebirth 10)
 function GameService.UnitCap(player: Player): number
-	return GameConfig.PlotUnitCap + (if player:GetAttribute("OwnsPlotSlots") then 3 else 0)
+	local data = DataService.Get(player)
+	local rb = data and data.Rebirths or 0
+	return GameConfig.PlotUnitCap + (if player:GetAttribute("OwnsPlotSlots") then 3 else 0) + GameConfig.RebirthPlotBonus(rb)
+end
+
+-- Highest Egg Family unlocked by this player (for FreeRareEgg + Soft-Capped Frog value cap)
+function GameService.HighestUnlockedEgg(data: any): number
+	local bestIdx, bestMult = 1, GameConfig.Eggs[1].ValueMult
+	for i, egg in GameConfig.Eggs do
+		if GameService.EggAvailable(data, egg) and egg.ValueMult > bestMult then
+			bestIdx, bestMult = i, egg.ValueMult
+		end
+	end
+	return bestIdx
+end
+
+function GameService.MaxUnlockedEggMult(data: any): number
+	return GameConfig.Eggs[GameService.HighestUnlockedEgg(data)].ValueMult
+end
+
+function GameService.SanctuaryBuffs(data: any): (number, number)
+	local earn, luck = 0, 0
+	for _, code in data.Sanctuary or {} do
+		local e, l = GameConfig.SanctuaryBuff(code)
+		earn += e
+		luck += l
+	end
+	return earn, luck
 end
 
 ---------------------------------------------------------------- multipliers
-function GameService.LuckMultiplier(player: Player): number
-	local data = DataService.Get(player)
-	if data and (data.LuckBoostUntil or 0) > os.time() then
-		return GameConfig.LuckBoostMultiplier
+function GameService.IndexStats(data: any): (number, number, number, number)
+	local baseN, mutN = 0, 0
+	local baseSet: { [string]: boolean } = {}
+	for _, code in GameConfig.IndexEntries() do
+		local k = tostring(code)
+		baseSet[k] = true
+		if data.Index[k] then
+			baseN += 1
+		end
 	end
-	return 1
+	for k in data.Index do
+		if not baseSet[k] then
+			local num = tonumber(k)
+			if num and num >= 100 then
+				mutN += 1
+			end
+		end
+	end
+	local total = baseN + mutN
+	local mEarn, mLuck = 0, 0
+	for _, ms in GameConfig.IndexMilestones do
+		if total >= ms.Count then
+			mEarn, mLuck = ms.Earnings, ms.Luck
+		end
+	end
+	return baseN, mutN, mEarn, mLuck
 end
 
 function GameService.IndexCount(data: any): number
-	local n = 0
-	for _, code in GameConfig.IndexEntries() do
-		if data.Index[tostring(code)] then
-			n += 1
-		end
+	local baseN = GameService.IndexStats(data)
+	return baseN
+end
+
+function GameService.LuckMultiplier(player: Player): number
+	local data = DataService.Get(player)
+	if not data then
+		return 1
 	end
-	return n
+	local now = os.time()
+	local base = 1
+	if (data.SuperLuckUntil or 0) > now then
+		base = GameConfig.SuperLuckMultiplier
+	elseif (data.LuckBoostUntil or 0) > now then
+		base = GameConfig.LuckBoostMultiplier
+	end
+	local _, sanctLuck = GameService.SanctuaryBuffs(data)
+	local _, _, _, indexLuck = GameService.IndexStats(data)
+	local rbLuck = GameConfig.RebirthMutationLuck(data.Rebirths or 0)
+	local ev = GameService.ActiveWorldEvent
+	local evLuck = (ev and ev.MutationLuck) or 1
+	return base * (1 + sanctLuck + indexLuck + rbLuck) * evLuck
 end
 
 function GameService.EarningsMultiplier(player: Player): number
@@ -138,10 +201,14 @@ function GameService.EarningsMultiplier(player: Player): number
 		return 1
 	end
 	local rebirthMult = GameConfig.Multiplier(data.Rebirths)
-	local indexMult = 1 + GameService.IndexCount(data) * GameConfig.IndexBonusPerEntry
+	local baseN, mutN, mEarn = GameService.IndexStats(data)
+	local indexMult = 1 + baseN * GameConfig.IndexBonusPerEntry + mutN * GameConfig.IndexBonusPerMutated + mEarn
+	local sanctEarn = GameService.SanctuaryBuffs(data)
 	local cash = player:GetAttribute("CashPassMultiplier") or 1
 	local value = GameConfig.UpgradeEffect("Value", GameService.UpgradeLevel(data, "Value"))
-	return rebirthMult * indexMult * cash * value
+	local ev = GameService.ActiveWorldEvent
+	local evMult = (ev and ev.ValueMult) or 1
+	return rebirthMult * indexMult * (1 + sanctEarn) * cash * value * evMult
 end
 
 function GameService.IncomePerSecond(player: Player): number
@@ -149,12 +216,17 @@ function GameService.IncomePerSecond(player: Player): number
 	if not data then
 		return 0
 	end
+	local maxEggMult = GameService.MaxUnlockedEggMult(data)
 	local total = 0
 	for _, code in data.Units do
-		total += GameConfig.UnitValue(code)
+		total += GameConfig.EffectiveUnitValue(code, maxEggMult)
 	end
 	local interval = GameConfig.UpgradeEffect("Drops", GameService.UpgradeLevel(data, "Drops"))
-	return total / interval * GameService.EarningsMultiplier(player)
+	local rate = total / interval * GameService.EarningsMultiplier(player)
+	if rate > (data.PeakIncomeThisRebirth or 0) then
+		data.PeakIncomeThisRebirth = rate
+	end
+	return rate
 end
 
 ---------------------------------------------------------------- daily
@@ -174,10 +246,16 @@ function GameService.BuddyCode(data: any): number
 	if b == -1 then
 		return 0
 	end
-	if b > 0 and table.find(data.Units, b) then
+	if b > 0 and (table.find(data.Units, b) or table.find(data.Sanctuary or {}, b)) then
 		return b
 	end
 	local best, bestV = 0, -1
+	for _, c in data.Sanctuary or {} do
+		local v = GameConfig.UnitValue(c)
+		if v > bestV then
+			best, bestV = c, v
+		end
+	end
 	for _, c in data.Units do
 		local v = GameConfig.UnitValue(c)
 		if v > bestV then
@@ -196,13 +274,138 @@ function GameService.SetBuddy(player: Player, code: any)
 	c = math.floor(c)
 	if c == -1 or c == 0 then
 		data.Buddy = c
-	elseif table.find(data.Units, c) then
+	elseif table.find(data.Units, c) or table.find(data.Sanctuary or {}, c) then
 		data.Buddy = c
 	else
 		return
 	end
 	player:SetAttribute("Buddy", GameService.BuddyCode(data))
 	player:SetAttribute("BuddyHidden", data.Buddy == -1)
+end
+
+---------------------------------------------------------------- Frog Manager (Lock, Release, Sanctuary)
+local function trimLocked(data: any)
+	data.Locked = data.Locked or {}
+	local owned: { [number]: number } = {}
+	for _, c in data.Units do
+		owned[c] = (owned[c] or 0) + 1
+	end
+	for k, n in pairs(data.Locked) do
+		local c = tonumber(k)
+		local have = c and owned[c] or 0
+		if have <= 0 or n <= 0 then
+			data.Locked[k] = nil
+		elseif n > have then
+			data.Locked[k] = have
+		end
+	end
+end
+
+function GameService.ToggleLock(player: Player, code: any): boolean
+	local data = DataService.Get(player)
+	local c = tonumber(code)
+	if not data or not c or busy[player] then
+		return false
+	end
+	c = math.floor(c)
+	local have = count(data.Units, c)
+	if have <= 0 then
+		return false
+	end
+	data.Locked = data.Locked or {}
+	local k = tostring(c)
+	local cur = data.Locked[k] or 0
+	if cur > 0 then
+		data.Locked[k] = nil
+	else
+		data.Locked[k] = 1
+	end
+	GameService.Sync(player)
+	return true
+end
+
+function GameService.ReleaseFrog(player: Player, code: any): boolean
+	local data = DataService.Get(player)
+	local c = tonumber(code)
+	if not data or not c or busy[player] then
+		return false
+	end
+	c = math.floor(c)
+	if #data.Units <= 1 then
+		Notify:FireClient(player, "error", "You must keep at least 1 frog on your plot!")
+		return false
+	end
+	local have = count(data.Units, c)
+	local locked = (data.Locked and data.Locked[tostring(c)]) or 0
+	if have <= locked then
+		Notify:FireClient(player, "error", "Unlock this frog before releasing it")
+		return false
+	end
+	remove(data.Units, c, 1)
+	trimLocked(data)
+	PlotService.RenderUnits(player, data.Units)
+	GameService.Sync(player)
+	Notify:FireClient(player, "info", "Released " .. GameConfig.UnitName(c))
+	return true
+end
+
+function GameService.PinSanctuary(player: Player, code: any): boolean
+	local data = DataService.Get(player)
+	local c = tonumber(code)
+	if not data or not c or busy[player] then
+		return false
+	end
+	c = math.floor(c)
+	local maxSlots = GameConfig.SanctuarySlots(data.Rebirths or 0)
+	if maxSlots <= 0 then
+		Notify:FireClient(player, "error", "Rebirth 1 time to unlock your first Sanctuary pedestal!")
+		return false
+	end
+	data.Sanctuary = data.Sanctuary or {}
+	if #data.Sanctuary >= maxSlots then
+		Notify:FireClient(player, "error", "Sanctuary full! Unpin a trophy first.")
+		return false
+	end
+	if #data.Units <= 1 then
+		Notify:FireClient(player, "error", "Keep at least 1 active frog on your plot!")
+		return false
+	end
+	if count(data.Units, c) <= 0 then
+		return false
+	end
+	remove(data.Units, c, 1)
+	trimLocked(data)
+	table.insert(data.Sanctuary, c)
+	PlotService.RenderUnits(player, data.Units)
+	PlotService.RenderSanctuary(player, data.Sanctuary, maxSlots)
+	GameService.Sync(player)
+	Notify:FireClient(player, "info", GameConfig.UnitName(c) .. " placed in Sanctuary!")
+	return true
+end
+
+function GameService.UnpinSanctuary(player: Player, index: any): boolean
+	local data = DataService.Get(player)
+	local idx = tonumber(index)
+	if not data or not idx or busy[player] then
+		return false
+	end
+	idx = math.floor(idx)
+	data.Sanctuary = data.Sanctuary or {}
+	local c = data.Sanctuary[idx]
+	if not c then
+		return false
+	end
+	if #data.Units >= GameService.UnitCap(player) then
+		Notify:FireClient(player, "error", "Plot is full! Release a frog first to move this trophy back.")
+		return false
+	end
+	table.remove(data.Sanctuary, idx)
+	table.insert(data.Units, c)
+	PlotService.RenderUnits(player, data.Units)
+	PlotService.RenderSanctuary(player, data.Sanctuary, GameConfig.SanctuarySlots(data.Rebirths or 0))
+	GameService.Sync(player)
+	Notify:FireClient(player, "info", GameConfig.UnitName(c) .. " moved back to your plot")
+	return true
 end
 
 ---------------------------------------------------------------- sync to client (attributes)
@@ -234,7 +437,22 @@ function GameService.Sync(player: Player)
 	end
 	player:SetAttribute("Areas", table.concat(areas, ","))
 	player:SetAttribute("UnitCap", GameService.UnitCap(player))
-	player:SetAttribute("OwnsStarterPack", data.StarterPack == true)
+	player:SetAttribute("MaxEggMult", GameService.MaxUnlockedEggMult(data))
+	player:SetAttribute("SanctuarySlots", GameConfig.SanctuarySlots(data.Rebirths or 0))
+	player:SetAttribute("Sanctuary", table.concat(data.Sanctuary or {}, ","))
+	local sanctEarn, sanctLuck = GameService.SanctuaryBuffs(data)
+	player:SetAttribute("SanctuaryEarnBonus", math.floor(sanctEarn * 100 + 0.5))
+	player:SetAttribute("SanctuaryLuckBonus", math.floor(sanctLuck * 100 + 0.5))
+	local lockedList = {}
+	for k, n in data.Locked or {} do
+		if n > 0 then
+			table.insert(lockedList, k .. ":" .. n)
+		end
+	end
+	player:SetAttribute("Locked", table.concat(lockedList, ","))
+	player:SetAttribute("MaxHatch", GameConfig.MaxHatchCount(data.Rebirths or 0, player:GetAttribute("OwnsHatch8x") == true))
+	player:SetAttribute("AutoHatchUnlocked", GameConfig.AutoHatchUnlocked(data.Rebirths or 0))
+	player:SetAttribute("OwnsStarterPack", data.StarterPack == true or (data.OneTimeProducts and data.OneTimeProducts.StarterPack == true))
 	player:SetAttribute("FreeRareEggs", data.FreeRareEggs or 0)
 	local restricted = player:GetAttribute("PaidRandomRestricted") == true
 	local schedCodes = {}
@@ -249,6 +467,7 @@ function GameService.Sync(player: Player)
 	player:SetAttribute("SchedAt", table.concat(schedAt, ","))
 	player:SetAttribute("LuckMultiplier", GameService.LuckMultiplier(player))
 	player:SetAttribute("LuckBoostUntil", data.LuckBoostUntil or 0)
+	player:SetAttribute("SuperLuckUntil", data.SuperLuckUntil or 0)
 	player:SetAttribute("EquippedSkin", data.EquippedSkin or "")
 	local owned = {}
 	for k, v in data.OwnedSkins or {} do
@@ -262,7 +481,9 @@ function GameService.Sync(player: Player)
 		table.insert(idx, k)
 	end
 	player:SetAttribute("Index", table.concat(idx, ","))
-	player:SetAttribute("IndexCount", GameService.IndexCount(data))
+	local baseN, mutN = GameService.IndexStats(data)
+	player:SetAttribute("IndexCount", baseN)
+	player:SetAttribute("IndexMutatedCount", mutN)
 	player:SetAttribute("Tutorial", data.Tutorial)
 	local claimable, streak = GameService.DailyState(data)
 	player:SetAttribute("DailyClaimable", claimable)
@@ -270,6 +491,16 @@ function GameService.Sync(player: Player)
 	player:SetAttribute("SettingMusic", data.Settings.Music)
 	player:SetAttribute("SettingSfx", data.Settings.Sfx)
 	player:SetAttribute("SettingLowFx", data.Settings.LowFx)
+	player:SetAttribute("SettingFastHatch", data.Settings.FastHatch == true)
+	-- Daily-persisted playtime gifts sync
+	local gClaimed = {}
+	for k, v in data.GiftsClaimed or {} do
+		if v then
+			table.insert(gClaimed, tostring(k))
+		end
+	end
+	player:SetAttribute("GiftsClaimed", table.concat(gClaimed, ","))
+	player:SetAttribute("GiftPlaySeconds", math.floor(data.GiftPlaySeconds or 0))
 	for _, u in GameConfig.Upgrades do
 		player:SetAttribute("Upgrade" .. u.Id, GameService.UpgradeLevel(data, u.Id))
 	end
@@ -452,7 +683,7 @@ local function fitsAfterMerge(units: { number }, code: number, cap: number): boo
 end
 
 ---------------------------------------------------------------- hatching
--- opts: { egg: number?, free: boolean?, minTier: number?, release: number? }
+-- opts: { egg: number?, free: boolean?, minTier: number?, release: number?, count: number? }
 -- A full plot never drops a frog on its own. A random hatch (paid or free) waits until the
 -- player names the frog to release. A posted hatch asks only when the named frog would still
 -- leave the plot over the cap after merges. The chosen frog leaves only if the hatch succeeds.
@@ -500,6 +731,8 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 			return false, "NEED_RELEASE"
 		end
 	end
+	local maxBatch = if opts.free then 1 else GameConfig.MaxHatchCount(data.Rebirths or 0, player:GetAttribute("OwnsHatch8x") == true)
+	local wantCount = math.clamp(math.floor(tonumber(opts.count) or 1), 1, maxBatch)
 	busy[player] = true
 	local ok, reason = pcall(function()
 		local removed: number? = nil
@@ -507,34 +740,49 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 			remove(data.Units, releaseCode :: number, 1)
 			removed = releaseCode
 		end
-		if not free then
-			local price = GameConfig.EggPrice(eggIndex, data.EggsBought[egg.Id] or 0)
-			data.Coins -= price
-			data.EggsBought[egg.Id] = (data.EggsBought[egg.Id] or 0) + 1
-			data.LifetimeHatches[egg.Id] = (data.LifetimeHatches[egg.Id] or 0) + 1
-			pcall(function()
-				AnalyticsService:LogEconomyEvent(player, Enum.AnalyticsEconomyFlowType.Sink, "Coins", price, data.Coins, Enum.AnalyticsEconomyTransactionType.Shop.Name, egg.Id)
-			end)
-		end
 		local luck = GameService.LuckMultiplier(player)
-		local code: number
-		local tier: number
-		local mutation: number
-		if postedCode then
-			code = postedCode
-			_, tier, mutation = GameConfig.Decode(code)
-		else
-			tier = GameConfig.RollTier(rng, eggIndex, luck)
-			if opts.minTier and tier < opts.minTier then
-				tier = opts.minTier
+		local hatchedCodes: { number } = {}
+		local totalSpent = 0
+		local batch = if postedCode or free or needsRelease then 1 else math.min(wantCount, math.max(1, cap - #data.Units))
+		for n = 1, batch do
+			if not free then
+				local price = GameConfig.EggPrice(eggIndex, data.EggsBought[egg.Id] or 0)
+				if data.Coins < price then
+					if n == 1 then
+						error("NO_COINS", 0)
+					end
+					break
+				end
+				data.Coins -= price
+				totalSpent += price
+				data.EggsBought[egg.Id] = (data.EggsBought[egg.Id] or 0) + 1
+				data.LifetimeHatches[egg.Id] = (data.LifetimeHatches[egg.Id] or 0) + 1
 			end
-			mutation = GameConfig.RollMutation(rng, "Hatch", luck)
-			code = GameConfig.Encode(eggIndex, tier, mutation)
+			local code: number
+			local tier: number
+			local mutation: number
+			if postedCode then
+				code = postedCode
+				_, tier, mutation = GameConfig.Decode(code)
+			else
+				tier = GameConfig.RollTier(rng, eggIndex, luck)
+				if opts.minTier and tier < opts.minTier then
+					tier = opts.minTier
+				end
+				mutation = GameConfig.RollMutation(rng, "Hatch", luck)
+				code = GameConfig.Encode(eggIndex, tier, mutation)
+			end
+			table.insert(data.Units, code)
+			table.insert(hatchedCodes, code)
+			data.TotalHatched += 1
+			if mutation > 0 then
+				data.Mutated = (data.Mutated or 0) + 1
+			end
 		end
-		table.insert(data.Units, code)
-		data.TotalHatched += 1
-		if mutation > 0 then
-			data.Mutated = (data.Mutated or 0) + 1
+		if totalSpent > 0 then
+			pcall(function()
+				AnalyticsService:LogEconomyEvent(player, Enum.AnalyticsEconomyFlowType.Sink, "Coins", totalSpent, data.Coins, Enum.AnalyticsEconomyTransactionType.Shop.Name, egg.Id)
+			end)
 		end
 		-- Posted hatches do not roll a merge mutation. Free and random hatches still do.
 		local mergeRng = if postedCode then nil else rng
@@ -551,13 +799,8 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 			end
 		end
 		data.Merges = (data.Merges or 0) + #merges
-		local _, tierNow = GameConfig.Decode(code)
-		local have = count(data.Units, code)
-		local progress: number? = nil
-		if tierNow < GameConfig.MaxMergeTier and have > 0 and have < GameConfig.MergeCount then
-			progress = have
-		end
-		-- index discovery (hatched code + anything created by merges)
+		trimLocked(data)
+		-- index discovery (hatched codes + anything created by merges)
 		local newCodes = {}
 		local function discover(c: number)
 			for _, k in { c, c % 100 } do -- a mutated frog also counts for its base Index entry
@@ -569,28 +812,42 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 				end
 			end
 		end
-		discover(code)
+		local bestCode = hatchedCodes[1]
+		for _, c in hatchedCodes do
+			discover(c)
+			if GameConfig.UnitValue(c) > GameConfig.UnitValue(bestCode) then
+				bestCode = c
+			end
+			local e, t, mut = GameConfig.Decode(c)
+			-- Banner only for a rolled Secret, Crystal, or Glitch. A posted hatch never raises one.
+			if not postedCode and (t == GameConfig.SecretTier or mut >= 2) then
+				Notify:FireAllClients("announce", {
+					name = player.DisplayName,
+					code = c,
+					odds = GameConfig.OutcomePercent(e, t, mut, luck),
+				})
+			end
+		end
 		for _, m in merges do
 			discover(m[2])
 		end
+		local _, bestTier, bestMut = GameConfig.Decode(bestCode)
+		local have = count(data.Units, bestCode)
+		local progress: number? = nil
+		if bestTier < GameConfig.MaxMergeTier and have > 0 and have < GameConfig.MergeCount then
+			progress = have
+		end
 		PlotService.RenderUnits(player, data.Units)
 		GameService.Sync(player)
-		HatchResult:FireClient(player, code, merges, {
-			isNew = table.find(newCodes, code) ~= nil,
+		HatchResult:FireClient(player, bestCode, merges, {
+			codes = hatchedCodes,
+			isNew = table.find(newCodes, bestCode) ~= nil or #newCodes > 0,
 			newCodes = newCodes,
 			released = if removed then { removed } else {},
 			posted = postedCode ~= nil,
 			progress = progress,
-			odds = if postedCode then nil else GameConfig.OutcomePercent(eggIndex, tier, mutation, luck),
+			odds = if postedCode then nil else GameConfig.OutcomePercent(eggIndex, bestTier, bestMut, luck),
 		})
-		-- Banner only for a rolled Secret, Crystal, or Glitch. A posted hatch never raises one.
-		if not postedCode and (tier == GameConfig.SecretTier or mutation >= 2) then
-			Notify:FireAllClients("announce", {
-				name = player.DisplayName,
-				code = code,
-				odds = GameConfig.OutcomePercent(eggIndex, tier, mutation, luck),
-			})
-		end
 	end)
 	busy[player] = nil
 	if not ok then
@@ -600,6 +857,22 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 	end
 	GameService.CheckTutorial(player)
 	return true
+end
+
+-- FreeRareEgg always hatches from the player's highest unlocked Egg Family with an elevated min tier.
+function GameService.HatchFreeRare(player: Player, releaseCode: number?): boolean
+	local data = DataService.Get(player)
+	if not data or (data.FreeRareEggs or 0) <= 0 then
+		return false
+	end
+	local bestEgg = GameService.HighestUnlockedEgg(data)
+	local minTier = math.clamp(math.max(3, GameConfig.MinTier(bestEgg) + 1), 3, 5)
+	local ok = GameService.Hatch(player, { egg = bestEgg, free = true, minTier = minTier, release = releaseCode, count = 1 })
+	if ok then
+		data.FreeRareEggs -= 1
+		GameService.Sync(player)
+	end
+	return ok
 end
 
 ---------------------------------------------------------------- rebirth
@@ -623,19 +896,24 @@ function GameService.Rebirth(player: Player, skipCost: boolean?): boolean
 	data.Carried = 0
 	data.EggsBought = {}
 	data.Units = { 11 } -- soft-lock guard: always keep a starter frog
+	data.Locked = {}
+	data.PeakIncomeThisRebirth = 0
 	PlotService.ClearPearls(player)
 	PlotService.RenderUnits(player, data.Units)
+	PlotService.RenderSanctuary(player, data.Sanctuary or {}, GameConfig.SanctuarySlots(data.Rebirths))
 	GameService.Sync(player)
 	busy[player] = nil
-	local unlocked = nil
-	for _, egg in GameConfig.Eggs do
-		if egg.RequiredRebirths == data.Rebirths and not egg.Area then
-			unlocked = egg.Name
+	local unlocked = GameConfig.RebirthMilestones[data.Rebirths]
+	if not unlocked then
+		for _, egg in GameConfig.Eggs do
+			if egg.RequiredRebirths == data.Rebirths and not egg.Area then
+				unlocked = egg.Name
+			end
 		end
-	end
-	for _, area in GameConfig.Areas do
-		if area.RequiredRebirths == data.Rebirths and not GameService.AreaUnlocked(data, area.Id) then
-			unlocked = area.Name .. " gate"
+		for _, area in GameConfig.Areas do
+			if area.RequiredRebirths == data.Rebirths and not GameService.AreaUnlocked(data, area.Id) then
+				unlocked = area.Name .. " gate"
+			end
 		end
 	end
 	Notify:FireClient(player, "rebirth", {
@@ -670,12 +948,13 @@ function GameService.AddCarried(player: Player, amount: number)
 	end
 end
 
-function GameService.Sell(player: Player): number
+function GameService.Sell(player: Player, areaBonus: number?): number
 	local data = DataService.Get(player)
 	if not data or data.Carried <= 0 then
 		return 0
 	end
-	local earned = math.floor(data.Carried * GameService.EarningsMultiplier(player))
+	local bonus = areaBonus or 1
+	local earned = math.floor(data.Carried * GameService.EarningsMultiplier(player) * bonus)
 	data.Carried = 0
 	data.Coins += earned
 	data.LifetimeCoins = (data.LifetimeCoins or 0) + earned
@@ -759,25 +1038,48 @@ function GameService.BuyUpgrade(player: Player, id: any): boolean
 	return true
 end
 
----------------------------------------------------------------- playtime gifts (per visit)
-local sessionStart: { [Player]: number } = {}
-local giftsClaimed: { [Player]: { [number]: boolean } } = {}
-
-function GameService.StartSession(player: Player)
-	if sessionStart[player] then
-		return
+---------------------------------------------------------------- playtime gifts (persisted per UTC day)
+local function ensureGiftDay(data: any)
+	local t = today()
+	if data.GiftDay ~= t then
+		data.GiftDay = t
+		data.GiftPlaySeconds = 0
+		data.GiftsClaimed = {}
 	end
-	sessionStart[player] = os.time()
-	giftsClaimed[player] = {}
-	player:SetAttribute("GiftStart", sessionStart[player])
-	player:SetAttribute("GiftsClaimed", "")
 end
 
--- Studio QA only: pretend the session started `seconds` earlier.
+function GameService.StartSession(player: Player)
+	local data = DataService.Get(player)
+	if not data then
+		return
+	end
+	ensureGiftDay(data)
+	player:SetAttribute("GiftStart", os.time() - math.floor(data.GiftPlaySeconds or 0))
+	GameService.Sync(player)
+end
+
+function GameService.TickPlaytime(player: Player, dt: number)
+	local data = DataService.Get(player)
+	if not data then
+		return
+	end
+	local prevDay = data.GiftDay
+	ensureGiftDay(data)
+	data.GiftPlaySeconds = (data.GiftPlaySeconds or 0) + dt
+	if prevDay ~= data.GiftDay then
+		player:SetAttribute("GiftStart", os.time())
+		GameService.Sync(player)
+	end
+end
+
+-- Studio QA only: pretend the player played `seconds` more today.
 function GameService.StudioShiftSession(player: Player, seconds: number)
-	if game:GetService("RunService"):IsStudio() and sessionStart[player] then
-		sessionStart[player] -= seconds
-		player:SetAttribute("GiftStart", sessionStart[player])
+	local data = DataService.Get(player)
+	if game:GetService("RunService"):IsStudio() and data then
+		ensureGiftDay(data)
+		data.GiftPlaySeconds = (data.GiftPlaySeconds or 0) + seconds
+		player:SetAttribute("GiftStart", os.time() - math.floor(data.GiftPlaySeconds))
+		GameService.Sync(player)
 	end
 end
 
@@ -785,15 +1087,15 @@ function GameService.ClaimGift(player: Player, index: any): boolean
 	local i = tonumber(index)
 	local gift = i and GameConfig.PlaytimeGifts[i]
 	local data = DataService.Get(player)
-	local start = sessionStart[player]
-	if not gift or not data or not start then
+	if not gift or not data then
 		return false
 	end
-	local claimed = giftsClaimed[player]
-	if claimed[i :: number] or os.time() - start < gift.Minutes * 60 then
+	ensureGiftDay(data)
+	local k = tostring(i)
+	if data.GiftsClaimed[k] or (data.GiftPlaySeconds or 0) < gift.Minutes * 60 then
 		return false
 	end
-	claimed[i :: number] = true
+	data.GiftsClaimed[k] = true
 	local payload: { [string]: any } = { index = i, kind = gift.Kind }
 	if gift.Kind == "Coins" then
 		local floor = GameConfig.GiftCoinFloor * GameConfig.Multiplier(data.Rebirths)
@@ -809,18 +1111,13 @@ function GameService.ClaimGift(player: Player, index: any): boolean
 	elseif gift.Kind == "FreeEgg" then
 		data.FreeRareEggs = (data.FreeRareEggs or 0) + 1
 	end
-	local list = {}
-	for k in claimed do
-		table.insert(list, tostring(k))
-	end
-	player:SetAttribute("GiftsClaimed", table.concat(list, ","))
 	GameService.Sync(player)
 	Notify:FireClient(player, "gift", payload)
 	return true
 end
 
 ---------------------------------------------------------------- settings
-local SETTING_KEYS = { Music = true, Sfx = true, LowFx = true }
+local SETTING_KEYS = { Music = true, Sfx = true, LowFx = true, FastHatch = true }
 function GameService.SetSetting(player: Player, key: any, value: any)
 	local data = DataService.Get(player)
 	if data and typeof(key) == "string" and SETTING_KEYS[key] and typeof(value) == "boolean" then
@@ -831,8 +1128,6 @@ end
 
 function GameService.Cleanup(player: Player)
 	busy[player] = nil
-	sessionStart[player] = nil
-	giftsClaimed[player] = nil
 end
 
 return GameService

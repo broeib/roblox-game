@@ -23,6 +23,9 @@ local ClaimDaily = Remotes:WaitForChild("ClaimDaily") :: RemoteEvent
 local SetSetting = Remotes:WaitForChild("SetSetting") :: RemoteEvent
 local HatchResult = Remotes:WaitForChild("HatchResult") :: RemoteEvent
 local Notify = Remotes:WaitForChild("Notify") :: RemoteEvent
+local FrogAction = Remotes:WaitForChild("FrogAction") :: RemoteEvent
+local TeleportRemote = Remotes:WaitForChild("Teleport") :: RemoteEvent
+local SetBuddy = Remotes:WaitForChild("SetBuddy") :: RemoteEvent
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -291,11 +294,62 @@ uiScale.Parent = gui
 local function rescale()
 	local cam = workspace.CurrentCamera
 	if cam then
-		uiScale.Scale = math.clamp(cam.ViewportSize.Y / 900, 0.6, 1.25)
+		uiScale.Scale = math.clamp(math.min(cam.ViewportSize.X / 1400, cam.ViewportSize.Y / 900), 0.55, 1.25)
 	end
 end
 rescale()
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+
+-- Live World Event Banner (top-center, below TopBar)
+local eventBanner = Instance.new("Frame")
+eventBanner.Name = "WorldEventBanner"
+eventBanner.AnchorPoint = Vector2.new(0.5, 0)
+eventBanner.Position = UDim2.new(0.5, 0, 0, 162)
+eventBanner.Size = UDim2.fromOffset(480, 38)
+eventBanner.BackgroundColor3 = DARK
+eventBanner.BackgroundTransparency = 0.1
+eventBanner.Visible = false
+eventBanner.ZIndex = 12
+corner(eventBanner, 18)
+local eventStroke = stroke(eventBanner, GOLD, 3)
+eventBanner.Parent = gui
+local eventLabel = label(eventBanner, { Name = "Text", Text = "", Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0), TextColor3 = GOLD, ZIndex = 13 })
+
+-- Fast-Travel Bar (bottom-center)
+local tpBar = Instance.new("Frame")
+tpBar.Name = "FastTravelBar"
+tpBar.AnchorPoint = Vector2.new(0.5, 1)
+tpBar.Position = UDim2.new(0.5, 0, 1, -12)
+tpBar.Size = UDim2.fromOffset(370, 42)
+tpBar.BackgroundColor3 = DARK
+tpBar.BackgroundTransparency = 0.2
+tpBar.Visible = false
+tpBar.ZIndex = 10
+corner(tpBar, 20)
+stroke(tpBar, INK, 3)
+tpBar.Parent = gui
+local tpList = Instance.new("UIListLayout")
+tpList.FillDirection = Enum.FillDirection.Horizontal
+tpList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+tpList.VerticalAlignment = Enum.VerticalAlignment.Center
+tpList.Padding = UDim.new(0, 6)
+tpList.Parent = tpBar
+local tpButtons: { [string]: TextButton } = {}
+for _, def in {
+	{ id = "Plot", label = "PLOT", color = GREEN },
+	{ id = "Sell", label = "SELL", color = GOLD },
+	{ id = "Marsh", label = "MARSH", color = Color3.fromRGB(130, 215, 110) },
+	{ id = "Lagoon", label = "LAGOON", color = Color3.fromRGB(150, 165, 255) },
+} do
+	local tb = button(tpBar, "TP_" .. def.id, def.label, def.color, UDim2.fromOffset(82, 32))
+	tb.ZIndex = 11;
+	(tb :: any).Title.ZIndex = 12
+	tb.Activated:Connect(function()
+		sfx("Coin", 1.3)
+		TeleportRemote:FireServer(def.id)
+	end)
+	tpButtons[def.id] = tb
+end
 
 ---------------------------------------------------------------- top bar
 local top = Instance.new("Frame")
@@ -676,7 +730,7 @@ for i, e in GameConfig.Eggs do
 	end)
 end
 
-local eggBtn = button(right, "BuyEgg", "BUY FROG EGG", PINK, UDim2.fromOffset(246, 96))
+local eggBtn = button(right, "BuyEgg", "BUY FROG EGG", PINK, UDim2.fromOffset(246, 90))
 eggBtn.LayoutOrder = 2
 local eggTitle = (eggBtn :: any).Title :: TextLabel
 eggTitle.Size = UDim2.new(1, -16, 0.5, 0)
@@ -723,6 +777,49 @@ oddsBtn.Position = UDim2.new(1, -6, 0, 6)
 oddsBtn.ZIndex = 5
 eggTitle.Position = UDim2.fromOffset(8, 4)
 eggTitle.Size = UDim2.new(1, -86, 0.48, 0)
+
+-- Multi-Hatch (1x / 3x / 8x) + Auto-Hatch QoL row
+local hatchBatch = 1
+local autoHatchOn = false
+local qolRow = Instance.new("Frame")
+qolRow.Name = "HatchQoL"
+qolRow.LayoutOrder = 2
+qolRow.Size = UDim2.fromOffset(246, 36)
+qolRow.BackgroundTransparency = 1
+qolRow.Visible = false
+qolRow.Parent = right
+local qolList = Instance.new("UIListLayout")
+qolList.FillDirection = Enum.FillDirection.Horizontal
+qolList.HorizontalAlignment = Enum.HorizontalAlignment.Right
+qolList.Padding = UDim.new(0, 6)
+qolList.Parent = qolRow
+local batchBtn = button(qolRow, "Batch", "1x HATCH", BLUE, UDim2.fromOffset(120, 34))
+local autoBtn = button(qolRow, "Auto", "AUTO: OFF", GREY, UDim2.fromOffset(120, 34))
+batchBtn.Activated:Connect(function()
+	local maxH = player:GetAttribute("MaxHatch") or 1
+	if maxH <= 1 then
+		showToast("Rebirth 2 times to unlock 3x Multi-Hatch!", GOLD)
+		return
+	end
+	if hatchBatch == 1 then
+		hatchBatch = 3
+	elseif hatchBatch == 3 and maxH >= 8 then
+		hatchBatch = 8
+	else
+		hatchBatch = 1
+	end
+	sfx("Coin", 1.35)
+	refresh()
+end)
+autoBtn.Activated:Connect(function()
+	if player:GetAttribute("AutoHatchUnlocked") ~= true then
+		showToast("Rebirth 3 times to unlock Auto-Hatch!", GOLD)
+		return
+	end
+	autoHatchOn = not autoHatchOn
+	sfx("Coin", autoHatchOn and 1.4 or 0.8)
+	refresh()
+end)
 
 local rebirthBtn = button(right, "Rebirth", "REBIRTH", Color3.fromRGB(130, 220, 120), UDim2.fromOffset(246, 80))
 rebirthBtn.LayoutOrder = 3
@@ -1172,36 +1269,62 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 	clearViewport()
 	resultTitle.Text = ""
 	resultSub.Text = ""
-	-- egg look per family
+	-- egg look per family (distinct colors for all 6 egg families)
+	local EGG_STROKES = {
+		[1] = PINK,
+		[2] = Color3.fromRGB(200, 140, 20),
+		[3] = Color3.fromRGB(90, 55, 220),
+		[4] = Color3.fromRGB(255, 110, 195),
+		[5] = Color3.fromRGB(70, 155, 65),
+		[6] = Color3.fromRGB(90, 115, 235),
+	}
+	local EGG_SPOT_COLORS = {
+		[1] = PINK,
+		[2] = WHITE,
+		[3] = Color3.fromRGB(255, 230, 120),
+		[4] = Color3.fromRGB(255, 235, 120),
+		[5] = Color3.fromRGB(255, 165, 215),
+		[6] = Color3.fromRGB(220, 235, 255),
+	}
 	eggFrame.BackgroundColor3 = eggDef.Color
-	eggStroke.Color = eggIndex == 1 and PINK or (eggIndex == 2 and Color3.fromRGB(200, 140, 20) or Color3.fromRGB(80, 50, 200))
+	eggStroke.Color = EGG_STROKES[eggIndex] or PINK
 	for _, s in eggSpots do
-		s.BackgroundColor3 = eggIndex == 1 and PINK or (eggIndex == 2 and WHITE or Color3.fromRGB(255, 230, 120))
+		s.BackgroundColor3 = EGG_SPOT_COLORS[eggIndex] or WHITE
 	end
-	eggFrame.Visible = true
-	eggFrame.Rotation = 0
-	local es = scaleOf(eggFrame)
-	es.Scale = 0.2
-	TweenService:Create(es, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	task.wait(0.25)
-	-- shake harder and harder (longer for rarer pulls to build hype)
-	local shakes = tier >= 4 and 10 or 6
-	for i = 1, shakes do
-		local amp = 6 + i * 2.2
-		eggFrame.Rotation = (i % 2 == 0) and amp or -amp
-		eggFrame.Position = UDim2.new(0.5, (i % 2 == 0) and 4 or -4, 0.45, 0)
-		if i % 3 == 0 then
-			sfx("Coin", 0.7 + i * 0.05)
+	local fastHatch = player:GetAttribute("SettingFastHatch") == true or autoHatchOn
+	if not fastHatch then
+		eggFrame.Visible = true
+		eggFrame.Rotation = 0
+		local es = scaleOf(eggFrame)
+		es.Scale = 0.2
+		TweenService:Create(es, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		task.wait(0.25)
+		-- shake harder and harder (longer for rarer pulls to build hype)
+		local shakes = tier >= 4 and 10 or 6
+		for i = 1, shakes do
+			local amp = 6 + i * 2.2
+			eggFrame.Rotation = (i % 2 == 0) and amp or -amp
+			eggFrame.Position = UDim2.new(0.5, (i % 2 == 0) and 4 or -4, 0.45, 0)
+			if i % 3 == 0 then
+				sfx("Coin", 0.7 + i * 0.05)
+			end
+			task.wait(math.max(0.04, 0.13 - i * 0.008))
 		end
-		task.wait(math.max(0.04, 0.13 - i * 0.008))
+		eggFrame.Position = UDim2.fromScale(0.5, 0.45)
+	else
+		eggFrame.Visible = false
 	end
-	eggFrame.Position = UDim2.fromScale(0.5, 0.45)
 	sfx("EggCrack")
 	flash.BackgroundTransparency = 0
-	TweenService:Create(flash, TweenInfo.new(0.45), { BackgroundTransparency = 1 }):Play()
+	TweenService:Create(flash, TweenInfo.new(fastHatch and 0.22 or 0.45), { BackgroundTransparency = 1 }):Play()
 	eggFrame.Visible = false
-	-- reveal
+	-- reveal (strip BillboardGui/Particles/Lights inside ViewportFrame)
 	local model = UnitVisuals.Build(code)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BillboardGui") or d:IsA("ParticleEmitter") or d:IsA("PointLight") then
+			d:Destroy()
+		end
+	end
 	local cf, size = model:GetBoundingBox()
 	model.Parent = vp
 	vpModel = model
@@ -1210,13 +1333,14 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 	vpCam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, size.Y * 0.18, -dist), cf.Position)
 	local vs = scaleOf(vp)
 	vs.Scale = 0.3
-	TweenService:Create(vs, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	TweenService:Create(vs, TweenInfo.new(fastHatch and 0.2 or 0.4, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	for _, r in rays do
 		r.BackgroundColor3 = rarity.Color
 		r.Visible = tier >= 2
 	end
 	raysOn = tier >= 2
-	resultTitle.Text = string.upper(GameConfig.UnitName(code)) .. "!"
+	local batchCount = info.codes and #info.codes or 1
+	resultTitle.Text = (if batchCount > 1 then string.format("%dx HATCH!  ", batchCount) else "") .. string.upper(GameConfig.UnitName(code)) .. "!"
 	resultTitle.TextColor3 = rarity.Color
 	local mutDef = GameConfig.Mutation(code)
 	if mutDef then
@@ -1244,10 +1368,14 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 		sfx("Sell", (tier >= 5 or mutDef) and 0.8 or 1)
 		confetti((tier >= 5 or mutDef) and 90 or 40)
 	end
-	task.wait(0.5)
-	tapHint.Visible = true
-	skipRequested = false
-	waitOrSkip((tier >= 5 or mutDef) and 3.2 or (tier >= 4 and 2.2 or 1.4))
+	if fastHatch then
+		task.wait(0.45)
+	else
+		task.wait(0.35)
+		tapHint.Visible = true
+		skipRequested = false
+		waitOrSkip((tier >= 5 or mutDef) and 3.0 or (tier >= 4 and 2.0 or 1.2))
+	end
 	overlay.Visible = false
 	raysOn = false
 	clearViewport()
@@ -1281,8 +1409,8 @@ end
 local left = Instance.new("Frame")
 left.Name = "LeftColumn"
 left.AnchorPoint = Vector2.new(0, 0.5)
-left.Position = UDim2.new(0, 16, 0.44, 0)
-left.Size = UDim2.fromOffset(164, 336)
+left.Position = UDim2.new(0, 12, 0.36, 0) -- shifted up to stay clear of mobile thumbstick
+left.Size = UDim2.fromOffset(164, 344)
 left.BackgroundTransparency = 1
 left.Parent = gui
 local lgrid = Instance.new("UIGridLayout")
@@ -1319,7 +1447,193 @@ local giftsBtn = iconButton(3, "Gifts", ICONS.Gifts, "GIFTS", Color3.fromRGB(255
 local dailyBtn = iconButton(4, "Daily", ICONS.Daily, "DAILY", Color3.fromRGB(255, 120, 140))
 local codesBtn = iconButton(5, "Codes", ICONS.Codes, "CODES", Color3.fromRGB(190, 120, 255))
 local indexBtn = iconButton(6, "Index", ICONS.Index, "INDEX", Color3.fromRGB(90, 200, 160))
-local settingsBtn = iconButton(7, "Settings", ICONS.Options, "OPTIONS", Color3.fromRGB(150, 160, 190))
+local frogsBtn = iconButton(7, "Frogs", ICONS.EggFrog or ICONS.Index, "FROGS", PINK)
+local settingsBtn = iconButton(8, "Settings", ICONS.Options, "OPTIONS", Color3.fromRGB(150, 160, 190))
+
+---------------------------------------------------------------- MY FROGS & SANCTUARY MANAGER
+local frogsModal = modal("FrogsPanel", 720, 540, "My Frogs & Sanctuary", PINK)
+local sanctBar = Instance.new("Frame")
+sanctBar.Name = "SanctuaryBar"
+sanctBar.Position = UDim2.fromOffset(16, 64)
+sanctBar.Size = UDim2.new(1, -32, 0, 96)
+sanctBar.BackgroundColor3 = Color3.fromRGB(60, 42, 82)
+sanctBar.ZIndex = 41
+corner(sanctBar, 14)
+stroke(sanctBar, GOLD, 2)
+sanctBar.Parent = frogsModal
+local sanctHeader = label(sanctBar, { Name = "Header", Text = "SANCTUARY TROPHIES (0/0) — Survive Rebirth!", Size = UDim2.new(1, -16, 0, 26), Position = UDim2.fromOffset(8, 6), TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 42 })
+local sanctList = Instance.new("Frame")
+sanctList.Position = UDim2.fromOffset(8, 34)
+sanctList.Size = UDim2.new(1, -16, 0, 56)
+sanctList.BackgroundTransparency = 1
+sanctList.ZIndex = 42
+sanctList.Parent = sanctBar
+local sLayout = Instance.new("UIListLayout")
+sLayout.FillDirection = Enum.FillDirection.Horizontal
+sLayout.Padding = UDim.new(0, 8)
+sLayout.Parent = sanctList
+
+local frogsScroll = Instance.new("ScrollingFrame")
+frogsScroll.Name = "PlotFrogs"
+frogsScroll.Position = UDim2.fromOffset(16, 170)
+frogsScroll.Size = UDim2.new(1, -32, 1, -184)
+frogsScroll.BackgroundTransparency = 1
+frogsScroll.ScrollBarThickness = 8
+frogsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+frogsScroll.CanvasSize = UDim2.new()
+frogsScroll.ZIndex = 41
+frogsScroll.Parent = frogsModal
+local fListLayout = Instance.new("UIListLayout")
+fListLayout.Padding = UDim.new(0, 8)
+fListLayout.Parent = frogsScroll
+
+local function parseLocked(): { [number]: number }
+	local t = {}
+	for pair in string.gmatch(player:GetAttribute("Locked") or "", "[^,]+") do
+		local c, n = string.match(pair, "(%d+):(%d+)")
+		if c and n then
+			t[tonumber(c) :: number] = tonumber(n) :: number
+		end
+	end
+	return t
+end
+
+local function refreshFrogsModal()
+	for _, ch in sanctList:GetChildren() do
+		if ch:IsA("GuiObject") then
+			ch:Destroy()
+		end
+	end
+	for _, ch in frogsScroll:GetChildren() do
+		if ch:IsA("GuiObject") then
+			ch:Destroy()
+		end
+	end
+	local sSlots = player:GetAttribute("SanctuarySlots") or 0
+	local sCodes: { number } = {}
+	for tok in string.gmatch(player:GetAttribute("Sanctuary") or "", "[^,]+") do
+		local n = tonumber(tok)
+		if n then
+			table.insert(sCodes, n)
+		end
+	end
+	local earnB = player:GetAttribute("SanctuaryEarnBonus") or 0
+	local luckB = player:GetAttribute("SanctuaryLuckBonus") or 0
+	sanctHeader.Text = if sSlots == 0
+		then "SANCTUARY TROPHIES — Rebirth 1 time to unlock your first trophy pedestal!"
+		else string.format("SANCTUARY (%d/%d)  +%d%% Coins  +%d%% Luck  (Kept on Rebirth!)", #sCodes, sSlots, earnB, luckB)
+	for i = 1, math.max(sSlots, 1) do
+		local code = sCodes[i]
+		local slot = Instance.new("Frame")
+		slot.Size = UDim2.fromOffset(216, 52)
+		slot.BackgroundColor3 = DARK
+		slot.ZIndex = 43
+		corner(slot, 10)
+		stroke(slot, code and GOLD or GREY, 2)
+		slot.Parent = sanctList
+		if sSlots == 0 then
+			label(slot, { Text = "Unlocks at R1", Size = UDim2.fromScale(1, 1), TextColor3 = GREY, ZIndex = 44 })
+		elseif code then
+			local eB, lB = GameConfig.SanctuaryBuff(code)
+			label(slot, { Text = GameConfig.UnitName(code), Size = UDim2.new(1, -68, 0.55, 0), Position = UDim2.fromOffset(6, 2), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = GOLD, ZIndex = 44 })
+			label(slot, { Text = string.format("+%d%%$ +%d%%L", math.floor(eB * 100 + 0.5), math.floor(lB * 100 + 0.5)), Size = UDim2.new(1, -68, 0.42, 0), Position = UDim2.new(0, 6, 0.54, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = GREEN, ZIndex = 44 })
+			local unpin = button(slot, "Unpin", "OUT", RED, UDim2.fromOffset(56, 36))
+			unpin.Position = UDim2.new(1, -62, 0.5, -18)
+			unpin.ZIndex = 44;
+			(unpin :: any).Title.ZIndex = 45
+			unpin.Activated:Connect(function()
+				FrogAction:FireServer("unpinSanctuary", i)
+			end)
+		else
+			label(slot, { Text = "Empty Trophy Slot", Size = UDim2.fromScale(1, 1), TextColor3 = GREY, ZIndex = 44 })
+		end
+	end
+
+	-- Active Plot Frogs
+	local units: { number } = {}
+	for tok in string.gmatch(player:GetAttribute("Units") or "", "[^,]+") do
+		local n = tonumber(tok)
+		if n then
+			table.insert(units, n)
+		end
+	end
+	table.sort(units, function(a, b)
+		return GameConfig.UnitValue(a) > GameConfig.UnitValue(b)
+	end)
+	local locked = parseLocked()
+	local buddyCode = player:GetAttribute("Buddy") or 0
+	local maxEggMult = player:GetAttribute("MaxEggMult") or 1
+	local seenCounts: { [number]: number } = {}
+	for _, code in units do
+		seenCounts[code] = (seenCounts[code] or 0) + 1
+	end
+	local shown: { [number]: boolean } = {}
+	for _, code in units do
+		if not shown[code] then
+			shown[code] = true
+			local cnt = seenCounts[code]
+			local isLocked = (locked[code] or 0) > 0
+			local isBuddy = buddyCode == code
+			local effVal = GameConfig.EffectiveUnitValue(code, maxEggMult)
+			local rawVal = GameConfig.UnitValue(code)
+			local softCapped = effVal < rawVal
+			local _, tier, mut = GameConfig.Decode(code)
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, -12, 0, 56)
+			row.BackgroundColor3 = Color3.fromRGB(58, 40, 78)
+			row.ZIndex = 42
+			corner(row, 12)
+			stroke(row, isLocked and GOLD or INK, 2)
+			row.Parent = frogsScroll
+			local nameCol = if mut > 0 then GameConfig.Mutations[mut].Color else GameConfig.Rarities[tier].Color
+			label(row, { Text = string.format("%s  x%d%s", GameConfig.UnitName(code), cnt, isLocked and "  [LOCKED]" or ""), Size = UDim2.new(0.48, 0, 0.55, 0), Position = UDim2.fromOffset(10, 3), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = nameCol, ZIndex = 43 })
+			label(row, { Text = string.format("%s pearls/drop%s", abbreviate(effVal), softCapped and " (soft-capped)" or ""), Size = UDim2.new(0.48, 0, 0.4, 0), Position = UDim2.new(0, 10, 0.55, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = softCapped and Color3.fromRGB(255, 190, 120) or PEARL, ZIndex = 43 })
+
+			local lkBtn = button(row, "Lock", isLocked and "UNLOCK" or "LOCK", isLocked and GOLD or GREY, UDim2.fromOffset(74, 38))
+			lkBtn.Position = UDim2.new(1, -330, 0.5, -19)
+			lkBtn.ZIndex = 43;
+			(lkBtn :: any).Title.ZIndex = 44
+			lkBtn.Activated:Connect(function()
+				FrogAction:FireServer("lock", code)
+			end)
+
+			local budBtn = button(row, "Buddy", isBuddy and "BUDDY*" or "BUDDY", isBuddy and GREEN or BLUE, UDim2.fromOffset(74, 38))
+			budBtn.Position = UDim2.new(1, -250, 0.5, -19)
+			budBtn.ZIndex = 43;
+			(budBtn :: any).Title.ZIndex = 44
+			budBtn.Activated:Connect(function()
+				SetBuddy:FireServer(code)
+			end)
+
+			local pinBtn = button(row, "Pin", "TROPHY", Color3.fromRGB(255, 185, 65), UDim2.fromOffset(78, 38))
+			pinBtn.Position = UDim2.new(1, -170, 0.5, -19)
+			pinBtn.ZIndex = 43;
+			(pinBtn :: any).Title.ZIndex = 44
+			pinBtn.Activated:Connect(function()
+				FrogAction:FireServer("pinSanctuary", code)
+			end)
+
+			local relBtn = button(row, "Release", "DEL", RED, UDim2.fromOffset(78, 38))
+			relBtn.Position = UDim2.new(1, -86, 0.5, -19)
+			relBtn.ZIndex = 43;
+			(relBtn :: any).Title.ZIndex = 44
+			relBtn.Activated:Connect(function()
+				FrogAction:FireServer("release", code)
+			end)
+		end
+	end
+end
+for _, a in { "Units", "Sanctuary", "SanctuarySlots", "Locked", "Buddy", "MaxEggMult" } do
+	player:GetAttributeChangedSignal(a):Connect(function()
+		if frogsModal.Visible then
+			refreshFrogsModal()
+		end
+	end)
+end
+frogsBtn.Activated:Connect(function()
+	refreshFrogsModal()
+	toggleModal(frogsModal)
+end)
 local dailyDot = redDot(dailyBtn)
 local indexDot = redDot(indexBtn)
 local upgradesDot = redDot(upgradesBtn)
@@ -1362,12 +1676,13 @@ local function card(order: number, title: string, sub: string, color: Color3, im
 		img.Name = "Art"
 		img.BackgroundTransparency = 1
 		img.Image = image
-		img.Size = UDim2.new(1, -8, 1, -50)
+		img.Size = UDim2.new(1, -8, 1, -72)
 		img.Position = UDim2.fromOffset(4, 4)
 		img.ScaleType = Enum.ScaleType.Fit
 		img.ZIndex = 43
 		corner(img, 10)
 		img.Parent = f
+		label(f, { Text = string.upper(title), Size = UDim2.new(1, -12, 0, 24), Position = UDim2.new(0, 6, 1, -68), ZIndex = 44 })
 	else
 		label(f, { Text = title, Size = UDim2.new(1, -12, 0, 30), Position = UDim2.fromOffset(6, 14), ZIndex = 43 })
 		label(f, { Text = sub, Size = UDim2.new(1, -12, 0, 60), Position = UDim2.fromOffset(6, 50), ZIndex = 43, TextColor3 = Color3.fromRGB(255, 245, 220), TextWrapped = true })
@@ -1953,19 +2268,19 @@ indexBtn.Activated:Connect(function()
 end)
 
 ---------------------------------------------------------------- SETTINGS
-local settings = modal("SettingsPanel", 440, 300, "Options", Color3.fromRGB(150, 160, 190))
+local settings = modal("SettingsPanel", 440, 360, "Options", Color3.fromRGB(150, 160, 190))
 local settingRows: { [string]: TextButton } = {}
-for i, def in { { "Music", "Music" }, { "Sfx", "Sound effects" }, { "LowFx", "Low graphics" } } do
+for i, def in { { "Music", "Music" }, { "Sfx", "Sound effects" }, { "LowFx", "Low graphics" }, { "FastHatch", "Fast / Skip Hatch" } } do
 	local key, text = def[1], def[2]
-	label(settings, { Text = text, Size = UDim2.fromOffset(240, 44), Position = UDim2.fromOffset(24, 70 + (i - 1) * 70), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 41 })
-	local t = button(settings, key, "ON", GREEN, UDim2.fromOffset(120, 52))
-	t.Position = UDim2.fromOffset(296, 66 + (i - 1) * 70)
+	label(settings, { Text = text, Size = UDim2.fromOffset(240, 44), Position = UDim2.fromOffset(24, 68 + (i - 1) * 68), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 41 })
+	local t = button(settings, key, "ON", GREEN, UDim2.fromOffset(120, 50))
+	t.Position = UDim2.fromOffset(296, 64 + (i - 1) * 68)
 	t.ZIndex = 41;
 	(t :: any).Title.ZIndex = 42
 	settingRows[key] = t
 	t.Activated:Connect(function()
 		local cur = player:GetAttribute("Setting" .. key)
-		if key == "LowFx" then
+		if key == "LowFx" or key == "FastHatch" then
 			cur = cur == true
 		else
 			cur = cur ~= false
@@ -1976,13 +2291,13 @@ end
 local function refreshSettings()
 	for key, b in settingRows do
 		local v = player:GetAttribute("Setting" .. key)
-		local on = if key == "LowFx" then v == true else v ~= false;
+		local on = if (key == "LowFx" or key == "FastHatch") then v == true else v ~= false;
 		(b :: any).Title.Text = on and "ON" or "OFF"
 		b.BackgroundColor3 = on and GREEN or GREY
 	end
 	applyAudioSettings()
 end
-for _, k in { "SettingMusic", "SettingSfx", "SettingLowFx" } do
+for _, k in { "SettingMusic", "SettingSfx", "SettingLowFx", "SettingFastHatch" } do
 	player:GetAttributeChangedSignal(k):Connect(refreshSettings)
 end
 refreshSettings()
@@ -2084,12 +2399,64 @@ refresh = function()
 	table.insert(parts, '<font color="#FFCD3C">+' .. abbreviate(ips) .. " coins/s</font>")
 	local mult = player:GetAttribute("Multiplier") or 1
 	table.insert(parts, '<font color="#78E68C">x' .. (if mult < 10 then string.format("%g", math.floor(mult * 10 + 0.5) / 10) else abbreviate(math.floor(mult + 0.5))) .. " boost</font>")
+	local superUntil = player:GetAttribute("SuperLuckUntil") or 0
+	local superLeft = math.floor(superUntil - workspace:GetServerTimeNow())
 	local luckUntil = player:GetAttribute("LuckBoostUntil") or 0
 	local luckLeft = math.floor(luckUntil - workspace:GetServerTimeNow())
-	if luckLeft > 0 then
+	if superLeft > 0 then
+		table.insert(parts, string.format("SUPER LUCK x4 %d:%02d", superLeft // 60, superLeft % 60))
+	elseif luckLeft > 0 then
 		table.insert(parts, string.format("LUCK x2 %d:%02d", luckLeft // 60, luckLeft % 60))
 	end
 	statLine.Text = table.concat(parts, "   |   ")
+
+	-- Progressive HUD disclosure across Tutorial (cuts second-0 mobile cognitive overload)
+	local tut = player:GetAttribute("Tutorial") or 1
+	local doneTut = tut > #GameConfig.Tutorial or rebirths > 0
+	shopBtn.Visible = doneTut or tut >= 2
+	upgradesBtn.Visible = doneTut or tut >= 2
+	giftsBtn.Visible = doneTut or tut >= 3
+	dailyBtn.Visible = doneTut or tut >= 3
+	codesBtn.Visible = doneTut or tut >= 3
+	frogsBtn.Visible = doneTut or tut >= 4
+	indexBtn.Visible = doneTut or tut >= 4
+	settingsBtn.Visible = doneTut or tut >= 4
+	tpBar.Visible = doneTut or tut >= 3
+	local openAreas = {}
+	for id in string.gmatch(player:GetAttribute("Areas") or "", "[^,]+") do
+		openAreas[id] = true
+	end
+	tpButtons.Marsh.BackgroundColor3 = openAreas.Marsh and Color3.fromRGB(130, 215, 110) or GREY
+	tpButtons.Lagoon.BackgroundColor3 = openAreas.Lagoon and Color3.fromRGB(150, 165, 255) or GREY
+
+	-- World Event live banner
+	local evName = workspace:GetAttribute("WorldEventName") or ""
+	local evUntil = workspace:GetAttribute("WorldEventUntil") or 0
+	local evLeft = math.floor(evUntil - workspace:GetServerTimeNow())
+	if evName ~= "" and evLeft > 0 then
+		eventBanner.Visible = true
+		local evDef = GameConfig.WorldEventById(workspace:GetAttribute("WorldEventId"))
+		eventStroke.Color = evDef and evDef.Color or GOLD
+		eventLabel.TextColor3 = evDef and evDef.Color or GOLD
+		eventLabel.Text = string.format("%s  (%d:%02d) — %s", string.upper(evName), evLeft // 60, evLeft % 60, workspace:GetAttribute("WorldEventDesc") or "")
+	else
+		eventBanner.Visible = false
+	end
+
+	-- Multi-hatch & Auto-Hatch QoL row
+	local maxH = player:GetAttribute("MaxHatch") or 1
+	if hatchBatch > maxH then
+		hatchBatch = 1
+	end
+	qolRow.Visible = doneTut or rebirths >= 1
+	(batchBtn :: any).Title.Text = hatchBatch .. "x HATCH"
+	batchBtn.BackgroundColor3 = maxH > 1 and (hatchBatch > 1 and GOLD or BLUE) or GREY
+	local autoOk = player:GetAttribute("AutoHatchUnlocked") == true
+	if not autoOk then
+		autoHatchOn = false
+	end
+	(autoBtn :: any).Title.Text = if not autoOk then "AUTO (R3)" elseif autoHatchOn then "AUTO: ON" else "AUTO: OFF"
+	autoBtn.BackgroundColor3 = if not autoOk then GREY elseif autoHatchOn then GREEN else Color3.fromRGB(120, 115, 140)
 
 	-- quest card
 	local step = player:GetAttribute("Tutorial") or 1
@@ -2205,13 +2572,14 @@ refresh = function()
 		refreshOdds()
 	end
 end
-for _, attr in { "Areas", "Area", "EggPrice5", "EggPrice6", "Coins", "Carried", "EggPrice1", "EggPrice2", "EggPrice3", "EggPrice4", "RebirthCost", "Rebirths", "FreeRareEggs", "LuckMultiplier", "LuckBoostUntil", "IncomePerSecond", "Multiplier", "Tutorial", "QuestText", "QuestProgress", "QuestNum", "PaidRandomRestricted", "SchedCodes", "SchedAt" } do
+for _, attr in { "Areas", "Area", "EggPrice5", "EggPrice6", "Coins", "Carried", "EggPrice1", "EggPrice2", "EggPrice3", "EggPrice4", "RebirthCost", "Rebirths", "FreeRareEggs", "LuckMultiplier", "LuckBoostUntil", "SuperLuckUntil", "MaxHatch", "AutoHatchUnlocked", "IncomePerSecond", "Multiplier", "Tutorial", "QuestText", "QuestProgress", "QuestNum", "PaidRandomRestricted", "SchedCodes", "SchedAt" } do
 	player:GetAttributeChangedSignal(attr):Connect(refresh)
 end
+workspace:GetAttributeChangedSignal("WorldEventId"):Connect(refresh)
 refresh()
 refreshIndexDot()
 
--- per-frame: coin tick-up, rays spin, viewport spin, free-egg shimmer, luck timer
+-- per-frame: coin tick-up, rays spin, viewport spin, free-egg shimmer, timers + auto-hatch
 local lastSecond = 0
 RunService.Heartbeat:Connect(function(dt)
 	if shownCoins ~= targetCoins then
@@ -2242,8 +2610,17 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if t - lastSecond > 1 then
 		lastSecond = t
-		if (player:GetAttribute("LuckBoostUntil") or 0) > workspace:GetServerTimeNow() - 2 then
+		local nowS = workspace:GetServerTimeNow()
+		if (player:GetAttribute("LuckBoostUntil") or 0) > nowS - 2
+			or (player:GetAttribute("SuperLuckUntil") or 0) > nowS - 2
+			or (workspace:GetAttribute("WorldEventUntil") or 0) > nowS - 2 then
 			refresh()
+		end
+		if autoHatchOn and not hatching and openModal == nil and unlocked(selectedEgg) then
+			local price = player:GetAttribute("EggPrice" .. selectedEgg) or GameConfig.Eggs[selectedEgg].BasePrice
+			if (player:GetAttribute("Coins") or 0) >= price then
+				BuyEgg:FireServer(selectedEgg, hatchBatch)
+			end
 		end
 	end
 end)
@@ -2349,10 +2726,16 @@ eggBtn.Activated:Connect(function()
 		return
 	end
 	if not unlocked(selectedEgg) then
-		showToast(string.format("Rebirth %d time%s to unlock the %s!", GameConfig.Eggs[selectedEgg].RequiredRebirths, GameConfig.Eggs[selectedEgg].RequiredRebirths == 1 and "" or "s", GameConfig.Eggs[selectedEgg].Name), RED)
+		local egg = GameConfig.Eggs[selectedEgg]
+		if (player:GetAttribute("Rebirths") or 0) < egg.RequiredRebirths then
+			showToast(string.format("Rebirth %d time%s to unlock the %s!", egg.RequiredRebirths, egg.RequiredRebirths == 1 and "" or "s", egg.Name), RED)
+		else
+			local area = GameConfig.AreaById(egg.Area)
+			showToast(string.format("Open the %s gate to unlock the %s!", area and area.Name or "area", egg.Name), RED)
+		end
 		return
 	end
-	BuyEgg:FireServer(selectedEgg)
+	BuyEgg:FireServer(selectedEgg, hatchBatch)
 end)
 freeBtn.Activated:Connect(function()
 	if not hatching then
@@ -2367,23 +2750,43 @@ rebirthBtn.Activated:Connect(function()
 		return
 	end
 	local rebirths = player:GetAttribute("Rebirths") or 0
+	local nextRb = rebirths + 1
 	local unlockText = ""
-	for _, e in GameConfig.Eggs do
-		if e.RequiredRebirths == rebirths + 1 and not e.Area then
-			unlockText = "\nUnlocks the " .. e.Name .. "!"
+	local milestone = GameConfig.RebirthMilestones[nextRb]
+	if milestone then
+		unlockText = "\nUnlocks: " .. milestone .. "!"
+	else
+		for _, e in GameConfig.Eggs do
+			if e.RequiredRebirths == nextRb and not e.Area then
+				unlockText ..= "\nUnlocks the " .. e.Name .. "!"
+			end
+		end
+		for _, a in GameConfig.Areas do
+			if a.RequiredRebirths == nextRb then
+				unlockText ..= "\nLets you open " .. a.Name .. "!"
+			end
 		end
 	end
-	for _, a in GameConfig.Areas do
-		if a.RequiredRebirths == rebirths + 1 then
-			unlockText = "\nLets you open " .. a.Name .. "!"
-		end
-	end
-	confirmText.Text = string.format("Reset your coins and frogs\n(you keep 1 frog + your Index)\nEarn x%g coins FOREVER%s", GameConfig.Multiplier(rebirths + 1), unlockText)
+	confirmText.Text = string.format("Reset coins & plot frogs\n(Sanctuary trophies + Index stay!)\nEarn x%g coins FOREVER%s", GameConfig.Multiplier(nextRb), unlockText)
 	showModal(confirm)
 end)
 
+-- Serialized HatchResult queue (prevents concurrent hatch race from 3D prompts)
+local hatchQueue: { { code: number, merges: any, info: any } } = {}
+local function drainHatchQueue()
+	if hatching then
+		return
+	end
+	while #hatchQueue > 0 do
+		local nextItem = table.remove(hatchQueue, 1)
+		if nextItem then
+			playHatch(nextItem.code, nextItem.merges, nextItem.info)
+		end
+	end
+end
 HatchResult.OnClientEvent:Connect(function(code, merges, info)
-	task.spawn(playHatch, code, merges or {}, info or {})
+	table.insert(hatchQueue, { code = code, merges = merges or {}, info = info or {} })
+	task.spawn(drainHatchQueue)
 end)
 
 -- queued popups: welcome-back first, then the daily reward
@@ -2475,6 +2878,11 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		welcomeShown = true
 		welcomeText.Text = string.format("Your frogs kept working while you were away (%s).\nThey earned %s coins!", duration(payload.seconds), abbreviate(payload.coins))
 		showModal(welcome)
+	elseif kind == "worldEvent" then
+		sfx("Sell", 1.15)
+		confetti(55)
+		showToast("WORLD EVENT: " .. string.upper(payload.name or "POND EVENT") .. "! " .. (payload.desc or ""), GOLD, 4)
+		refresh()
 	elseif kind == "error" then
 		sfx("Coin", 0.5)
 		showToast(tostring(payload), Color3.fromRGB(255, 130, 130))
@@ -2483,12 +2891,15 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 	end
 end)
 
--- auto-open the daily reward a moment after joining (after the welcome-back popup, if any)
+-- auto-open the daily reward after joining (waits until Tutorial step 3+ so it never interrupts first pearls/sell)
 task.spawn(function()
 	if not player:GetAttribute("Ready") then
 		player:GetAttributeChangedSignal("Ready"):Wait()
 	end
-	task.wait(2.5)
+	while (player:GetAttribute("Tutorial") or 1) < 3 and (player:GetAttribute("Rebirths") or 0) == 0 do
+		player:GetAttributeChangedSignal("Tutorial"):Wait()
+	end
+	task.wait(1.5)
 	if welcomeShown and openModal == welcome then
 		modalClosed.Event:Wait()
 		task.wait(0.4)
