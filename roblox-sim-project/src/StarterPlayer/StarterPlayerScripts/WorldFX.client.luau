@@ -429,7 +429,6 @@ local hud: ScreenGui? = nil
 task.spawn(function()
 	hud = player:WaitForChild("PlayerGui"):WaitForChild("MochiHud", 60) :: ScreenGui?
 end)
-local HUD_BLOCKERS = { "TopBar", "StatLine", "QuestCard", "LeftColumn", "RightColumn" }
 type Label = { bb: BillboardGui, priority: number }
 local labels: { [BillboardGui]: Label } = {}
 local function trackLabel(bb: Instance, priority: number)
@@ -469,15 +468,33 @@ local function declutter(cam: Camera)
 	local vp = cam.ViewportSize
 	local focal = vp.Y / 2 / math.tan(math.rad(cam.FieldOfView) / 2)
 	local camPos = cam.CFrame.Position
-	-- HUD rects in GUI space (below the top-bar inset), matching WorldToScreenPoint below
+	-- HUD rects in GUI space (below the top-bar inset), matching WorldToScreenPoint below.
+	-- Every visible top-level HUD element counts; transparent layout containers contribute their
+	-- visible children instead (so a tall column frame doesn't block empty space, and buttons that
+	-- overflow it still count). Full-screen overlays are ignored.
 	local blockers: { Rect } = {}
 	local guiRoot = hud
 	if guiRoot and guiRoot.Parent then
-		for _, n in HUD_BLOCKERS do
-			local o = guiRoot:FindFirstChild(n) :: GuiObject?
-			if o and o.Visible then
-				local p = o.AbsolutePosition
-				table.insert(blockers, Rect.new(p - Vector2.new(6, 6), p + o.AbsoluteSize + Vector2.new(6, 6)))
+		local maxArea = vp.X * vp.Y * 0.4
+		local function add(o: GuiObject)
+			local size = o.AbsoluteSize
+			if size.X * size.Y > maxArea or size.X < 2 or size.Y < 2 then
+				return
+			end
+			local p = o.AbsolutePosition
+			table.insert(blockers, Rect.new(p - Vector2.new(6, 6), p + size + Vector2.new(6, 6)))
+		end
+		for _, o in guiRoot:GetChildren() do
+			if o:IsA("GuiObject") and o.Visible then
+				if o.BackgroundTransparency < 1 then
+					add(o)
+				else
+					for _, c in o:GetChildren() do
+						if c:IsA("GuiObject") and c.Visible then
+							add(c)
+						end
+					end
+				end
 			end
 		end
 	end
@@ -629,6 +646,17 @@ RunService.Heartbeat:Connect(function(dt)
 			for _, m in buddyFolder:GetChildren() do
 				if m:IsA("Model") then
 					consider(m)
+				end
+			end
+		end
+		-- display frogs on each plot's Sanctuary pedestals (static, so not in `frogs`)
+		for _, plot in Plots:GetChildren() do
+			local sanctuary = plot:FindFirstChild("Sanctuary")
+			if sanctuary then
+				for _, m in sanctuary:GetChildren() do
+					if m:IsA("Model") then
+						consider(m)
+					end
 				end
 			end
 		end
