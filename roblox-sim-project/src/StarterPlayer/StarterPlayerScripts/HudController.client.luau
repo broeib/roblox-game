@@ -38,6 +38,34 @@ local DARK = Color3.fromRGB(45, 30, 60)
 local INK = Color3.fromRGB(40, 25, 50)
 local GREY = Color3.fromRGB(150, 145, 160)
 local WHITE = Color3.new(1, 1, 1)
+
+-- painted HUD icons (one matching glossy set)
+local ICONS = {
+	Shop = "rbxassetid://133700584968637",
+	Upgrades = "rbxassetid://79966375256365",
+	Gifts = "rbxassetid://104638490760397",
+	Daily = "rbxassetid://92139191342149",
+	Codes = "rbxassetid://134143341714485",
+	Index = "rbxassetid://137149209528640",
+	Options = "rbxassetid://109090824944332",
+	Trade = "rbxassetid://82857394015453",
+	Coin = "rbxassetid://125792202413001",
+	Pearl = "rbxassetid://138808435857521",
+}
+local EGG_ICONS: { [string]: string } = {
+	Frog = "rbxassetid://71420697104560",
+	Golden = "rbxassetid://96127827430970",
+	Cosmic = "rbxassetid://139576235215910",
+	Rainbow = "rbxassetid://121874514301840",
+	Marsh = "rbxassetid://70774449206725",
+	Moon = "rbxassetid://76798504520050",
+}
+local UPGRADE_ICONS: { [string]: string } = {
+	Value = "rbxassetid://104666867475955",
+	Drops = "rbxassetid://122659274270910",
+	Range = "rbxassetid://106345816472536",
+	Speed = "rbxassetid://113071146800619",
+}
 local EGG_BUTTON_COLORS = { PINK, Color3.fromRGB(255, 185, 40), Color3.fromRGB(140, 100, 255), Color3.fromRGB(70, 200, 190), Color3.fromRGB(100, 185, 85), Color3.fromRGB(110, 120, 230) }
 
 ---------------------------------------------------------------- helpers
@@ -259,7 +287,7 @@ topList.HorizontalAlignment = Enum.HorizontalAlignment.Center
 topList.Padding = UDim.new(0, 12)
 topList.Parent = top
 
-local function pill(name: string, icon: string, color: Color3): (TextLabel, Frame)
+local function pill(name: string, icon: string, color: Color3): (TextLabel, ImageLabel)
 	local f = Instance.new("Frame")
 	f.Name = name
 	f.Size = UDim2.fromOffset(210, 60)
@@ -268,20 +296,22 @@ local function pill(name: string, icon: string, color: Color3): (TextLabel, Fram
 	corner(f, 30)
 	stroke(f, color, 3)
 	f.Parent = top
-	local ic = Instance.new("Frame")
+	-- painted currency icon that overhangs the pill's left edge
+	local ic = Instance.new("ImageLabel")
 	ic.Name = "Icon"
-	ic.Size = UDim2.fromOffset(42, 42)
-	ic.Position = UDim2.fromOffset(9, 9)
-	ic.BackgroundColor3 = color
-	corner(ic, 21)
-	stroke(ic, INK, 3)
+	ic.Image = icon
+	ic.BackgroundTransparency = 1
+	ic.ScaleType = Enum.ScaleType.Fit
+	ic.AnchorPoint = Vector2.new(0.5, 0.5)
+	ic.Size = UDim2.fromOffset(62, 62)
+	ic.Position = UDim2.new(0, 24, 0.5, 0)
+	ic.ZIndex = 3
 	ic.Parent = f
-	label(ic, { Text = icon, Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1) })
-	local v = label(f, { Name = "Value", Text = "0", Size = UDim2.new(1, -66, 1, -16), Position = UDim2.fromOffset(58, 8), TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Left })
+	local v = label(f, { Name = "Value", Text = "0", Size = UDim2.new(1, -72, 1, -16), Position = UDim2.fromOffset(62, 8), TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Left })
 	return v, ic
 end
-local coinsLabel, coinIcon = pill("Coins", "$", GOLD)
-local pearlsLabel, pearlIcon = pill("Pearls", "P", PEARL)
+local coinsLabel, coinIcon = pill("Coins", ICONS.Coin, GOLD)
+local pearlsLabel, pearlIcon = pill("Pearls", ICONS.Pearl, PEARL)
 
 local statLine = label(gui, {
 	Name = "StatLine",
@@ -542,7 +572,7 @@ tabsList.Parent = tabsRow
 
 local selectedEgg = 1
 local seenUnlock: { [number]: boolean } = { [1] = true }
-type Tab = { button: TextButton, egg: Frame, lock: TextLabel, sel: UIStroke, dot: Frame }
+type Tab = { button: TextButton, egg: GuiObject, lock: TextLabel, sel: UIStroke, dot: Frame }
 local tabs: { Tab } = {}
 local refresh: () -> () = function() end
 -- hub eggs share the row; an area's eggs replace them while you stand in that area
@@ -566,13 +596,25 @@ for i, e in GameConfig.Eggs do
 	local sel = stroke(b, INK, 3)
 	b.Parent = tabsRow
 	pressFx(b)
-	local eggShape = Instance.new("Frame")
+	local eggShape: GuiObject
+	if EGG_ICONS[e.Id] then
+		local img = Instance.new("ImageLabel")
+		img.Image = EGG_ICONS[e.Id]
+		img.BackgroundTransparency = 1
+		img.ScaleType = Enum.ScaleType.Fit
+		img.Size = UDim2.fromOffset(52, 52)
+		eggShape = img
+	else
+		local f = Instance.new("Frame")
+		f.Size = UDim2.fromOffset(30, 40)
+		f.BackgroundColor3 = e.Color
+		corner(f, 14)
+		stroke(f, INK, 2)
+		eggShape = f
+	end
+	eggShape.Name = "Egg"
 	eggShape.AnchorPoint = Vector2.new(0.5, 0.5)
 	eggShape.Position = UDim2.fromScale(0.5, 0.5)
-	eggShape.Size = UDim2.fromOffset(30, 40)
-	eggShape.BackgroundColor3 = e.Color
-	corner(eggShape, 14)
-	stroke(eggShape, INK, 2)
 	eggShape.Parent = b
 	local lock = label(b, { Text = "R" .. e.RequiredRebirths, Size = UDim2.fromScale(0.8, 0.45), Position = UDim2.fromScale(0.1, 0.28), ZIndex = 3, Visible = false })
 	local dot = redDot(b)
@@ -1039,19 +1081,28 @@ local function iconButton(order: number, name: string, icon: string, caption: st
 	local b = button(left, name, "", color, UDim2.fromOffset(78, 78))
 	b.LayoutOrder = order
 	local t = (b :: any).Title :: TextLabel
-	t.Text = icon
-	t.Size = UDim2.new(1, -16, 0.56, 0)
-	t.Position = UDim2.fromOffset(8, 5)
-	label(b, { Name = "Caption", Text = caption, Size = UDim2.new(1, -8, 0.3, 0), Position = UDim2.new(0, 4, 0.64, 0) })
+	t.Text = ""
+	t.Visible = false
+	local img = Instance.new("ImageLabel")
+	img.Name = "Icon"
+	img.Image = icon
+	img.BackgroundTransparency = 1
+	img.ScaleType = Enum.ScaleType.Fit
+	img.AnchorPoint = Vector2.new(0.5, 0)
+	img.Size = UDim2.fromScale(0.7, 0.7)
+	img.Position = UDim2.new(0.5, 0, 0, -6)
+	img.ZIndex = b.ZIndex + 1
+	img.Parent = b
+	label(b, { Name = "Caption", Text = caption, Size = UDim2.new(1, -8, 0.28, 0), Position = UDim2.new(0, 4, 0.68, 0) })
 	return b
 end
-local shopBtn = iconButton(1, "Shop", "$", "SHOP", Color3.fromRGB(255, 190, 60))
-local upgradesBtn = iconButton(2, "Upgrades", "^", "UPGRADES", Color3.fromRGB(110, 220, 120))
-local giftsBtn = iconButton(3, "Gifts", "*", "GIFTS", Color3.fromRGB(255, 150, 90))
-local dailyBtn = iconButton(4, "Daily", "7", "DAILY", Color3.fromRGB(255, 120, 140))
-local codesBtn = iconButton(5, "Codes", "#", "CODES", Color3.fromRGB(190, 120, 255))
-local indexBtn = iconButton(6, "Index", "?", "INDEX", Color3.fromRGB(90, 200, 160))
-local settingsBtn = iconButton(7, "Settings", "=", "OPTIONS", Color3.fromRGB(150, 160, 190))
+local shopBtn = iconButton(1, "Shop", ICONS.Shop, "SHOP", Color3.fromRGB(255, 190, 60))
+local upgradesBtn = iconButton(2, "Upgrades", ICONS.Upgrades, "UPGRADES", Color3.fromRGB(110, 220, 120))
+local giftsBtn = iconButton(3, "Gifts", ICONS.Gifts, "GIFTS", Color3.fromRGB(255, 150, 90))
+local dailyBtn = iconButton(4, "Daily", ICONS.Daily, "DAILY", Color3.fromRGB(255, 120, 140))
+local codesBtn = iconButton(5, "Codes", ICONS.Codes, "CODES", Color3.fromRGB(190, 120, 255))
+local indexBtn = iconButton(6, "Index", ICONS.Index, "INDEX", Color3.fromRGB(90, 200, 160))
+local settingsBtn = iconButton(7, "Settings", ICONS.Options, "OPTIONS", Color3.fromRGB(150, 160, 190))
 local dailyDot = redDot(dailyBtn)
 local indexDot = redDot(indexBtn)
 local upgradesDot = redDot(upgradesBtn)
@@ -1321,15 +1372,27 @@ for i, u in GameConfig.Upgrades do
 	corner(row, 14)
 	stroke(row, INK, 3)
 	row.Parent = upgrades
-	local ic = Instance.new("Frame")
-	ic.Size = UDim2.fromOffset(60, 60)
-	ic.Position = UDim2.fromOffset(11, 11)
-	ic.BackgroundColor3 = u.Color
-	ic.ZIndex = 42
-	corner(ic, 30)
-	stroke(ic, INK, 3)
-	ic.Parent = row
-	label(ic, { Text = u.Icon, Size = UDim2.fromScale(0.7, 0.7), Position = UDim2.fromScale(0.15, 0.15), ZIndex = 43 })
+	if UPGRADE_ICONS[u.Id] then
+		local ic = Instance.new("ImageLabel")
+		ic.Name = "Icon"
+		ic.Image = UPGRADE_ICONS[u.Id]
+		ic.BackgroundTransparency = 1
+		ic.ScaleType = Enum.ScaleType.Fit
+		ic.Size = UDim2.fromOffset(70, 70)
+		ic.Position = UDim2.fromOffset(6, 6)
+		ic.ZIndex = 42
+		ic.Parent = row
+	else
+		local ic = Instance.new("Frame")
+		ic.Size = UDim2.fromOffset(60, 60)
+		ic.Position = UDim2.fromOffset(11, 11)
+		ic.BackgroundColor3 = u.Color
+		ic.ZIndex = 42
+		corner(ic, 30)
+		stroke(ic, INK, 3)
+		ic.Parent = row
+		label(ic, { Text = u.Icon, Size = UDim2.fromScale(0.7, 0.7), Position = UDim2.fromScale(0.15, 0.15), ZIndex = 43 })
+	end
 	local title = label(row, { Text = u.Name, Size = UDim2.fromOffset(250, 30), Position = UDim2.fromOffset(84, 8), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 42 })
 	local info = label(row, { Text = "", Size = UDim2.fromOffset(250, 24), Position = UDim2.fromOffset(84, 46), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(225, 215, 240), ZIndex = 42 })
 	local b = button(row, "Buy", "", GREEN, UDim2.fromOffset(150, 60))
@@ -1834,7 +1897,13 @@ refresh = function()
 		local open = unlocked(i)
 		t.button.Visible = inView(i)
 		t.lock.Visible = not open
-		t.egg.BackgroundTransparency = open and 0 or 0.65
+		if t.egg:IsA("ImageLabel") then
+			local eggImg = t.egg :: ImageLabel
+			eggImg.ImageTransparency = open and 0 or 0.55
+			eggImg.ImageColor3 = open and WHITE or Color3.fromRGB(120, 110, 140)
+		else
+			t.egg.BackgroundTransparency = open and 0 or 0.65
+		end
 		t.sel.Color = i == selectedEgg and GOLD or INK
 		t.sel.Thickness = i == selectedEgg and 4 or 3
 		t.button.BackgroundColor3 = i == selectedEgg and Color3.fromRGB(90, 70, 120) or DARK

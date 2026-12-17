@@ -484,7 +484,12 @@ for _, d in tradeBtn:GetChildren() do
 		d:Destroy()
 	end
 end
-((tradeBtn :: any).Title :: TextLabel).Text = "<>";
+local tradeIcon = tradeBtn:FindFirstChild("Icon") :: ImageLabel?
+if tradeIcon then
+	tradeIcon.Image = "rbxassetid://82857394015453"
+else
+	((tradeBtn :: any).Title :: TextLabel).Text = "<>"
+end
 ((tradeBtn :: any).Caption :: TextLabel).Text = "TRADE"
 tradeBtn.Parent = leftCol
 pressFx(tradeBtn)

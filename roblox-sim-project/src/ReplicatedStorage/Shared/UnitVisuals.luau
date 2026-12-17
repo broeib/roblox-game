@@ -127,10 +127,10 @@ local function addAccessories(m: Model, eggIndex: number, tier: number, isMesh: 
 	fx.Parent = m
 
 	if tier >= 2 then
-		particles(root, "Sparkles", "rbxasset://textures/particles/sparkles_main.dds", rarity.Color, ({ 0, 2, 4, 7, 12, 24 })[tier], 0.35)
+		particles(root, "Sparkles", "rbxassetid://101390933957800", rarity.Color, ({ 0, 2, 4, 7, 12, 24 })[tier], 0.35)
 	end
 	if fam.Stars then
-		particles(root, "Stars", "rbxasset://textures/particles/sparkles_main.dds", Color3.fromRGB(255, 255, 255), 6, 0.2, 1)
+		particles(root, "Stars", "rbxassetid://101390933957800", Color3.fromRGB(255, 255, 255), 6, 0.2, 1)
 	end
 	-- Highlight: rarity outline (Rare+), and on meshes the egg family is shown as a soft fill
 	if tier >= 3 or (isMesh and fam.Glow) then
@@ -229,7 +229,7 @@ local function applyMutation(m: Model, mut: number, isMesh: boolean)
 			end
 		end
 	end
-	local pe = particles(root, "MutationFX", "rbxasset://textures/particles/sparkles_main.dds", def.Color, ({ 8, 10, 16 })[mut] or 8, if mut == 3 then 0.5 else 0.4, 1)
+	local pe = particles(root, "MutationFX", "rbxassetid://101390933957800", def.Color, ({ 8, 10, 16 })[mut] or 8, if mut == 3 then 0.5 else 0.4, 1)
 	if mut == 3 then
 		pe.Color = ColorSequence.new(def.Color, Color3.fromRGB(60, 255, 230))
 		pe.Speed = NumberRange.new(2, 4)
@@ -251,10 +251,10 @@ end
 
 -- Skin = aura on top (particles + glowing floor ring). Mesh textures untouched; placeholder body tinted.
 local SKIN_FX = {
-	Cyber = { Texture = "rbxasset://textures/particles/sparkles_main.dds", Rate = 10 },
-	Galaxy = { Texture = "rbxasset://textures/particles/sparkles_main.dds", Rate = 14 },
+	Cyber = { Texture = "rbxassetid://101390933957800", Rate = 10 },
+	Galaxy = { Texture = "rbxassetid://101390933957800", Rate = 14 },
 	Lava = { Texture = "rbxasset://textures/particles/fire_main.dds", Rate = 8 },
-	Diamond = { Texture = "rbxasset://textures/particles/sparkles_main.dds", Rate = 18 },
+	Diamond = { Texture = "rbxassetid://101390933957800", Rate = 18 },
 	Shadow = { Texture = "rbxasset://textures/particles/smoke_main.dds", Rate = 6 },
 }
 local function applySkin(m: Model, skinKey: string, color: Color3, isMesh: boolean)
