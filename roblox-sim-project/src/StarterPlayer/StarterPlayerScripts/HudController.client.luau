@@ -910,7 +910,7 @@ local function refreshOdds()
 		row.Text = string.format("%s   %s   (x%d)", mu.Name, GameConfig.FormatPercent(chances[i] * 100), mu.Mult)
 		y += 24
 	end
-	oddsLuck.Text = luck > 1 and ("LUCK x" .. luck .. " ACTIVE") or "ODDS lists every frog"
+	oddsLuck.Text = luck > 1 and ("LUCK x" .. (string.gsub(string.format("%.2f", luck), "%.?0+$", "")) .. " ACTIVE") or "ODDS lists every frog"
 	oddsLuck.Position = UDim2.fromOffset(12, y + 4)
 	oddsPanel.Size = UDim2.fromOffset(280, y + (if luck > 1 then 40 else 36))
 end
@@ -1609,6 +1609,18 @@ for i, u in GameConfig.Upgrades do
 	b.Position = UDim2.new(1, -11, 0, 11)
 	b.ZIndex = 42;
 	(b :: any).Title.ZIndex = 43
+	-- painted frog coin beside the price (hidden once maxed)
+	local priceCoin = Instance.new("ImageLabel")
+	priceCoin.Name = "Coin"
+	priceCoin.BackgroundTransparency = 1
+	priceCoin.Image = ICONS.Coin
+	priceCoin.ScaleType = Enum.ScaleType.Fit
+	priceCoin.AnchorPoint = Vector2.new(0, 0.5)
+	priceCoin.Size = UDim2.fromOffset(34, 34)
+	priceCoin.Position = UDim2.new(0, 10, 0.5, 0)
+	priceCoin.ZIndex = 43
+	priceCoin.Visible = false
+	priceCoin.Parent = b
 	b.Activated:Connect(function()
 		BuyUpgrade:FireServer(u.Id)
 	end)
@@ -1624,11 +1636,17 @@ local function refreshUpgrades()
 		if lvl >= r.u.Max then
 			r.info.Text = fmtEffect(id, lvl) .. "  (MAX)"
 			btnTitle.Text = "MAXED"
+			btnTitle.Position = UDim2.fromOffset(8, 6)
+			btnTitle.Size = UDim2.new(1, -16, 1, -12);
+			(r.btn :: any).Coin.Visible = false
 			r.btn.BackgroundColor3 = GREY
 		else
 			local cost = GameConfig.UpgradeCost(id, lvl)
 			r.info.Text = fmtEffect(id, lvl) .. "  ->  " .. fmtEffect(id, lvl + 1)
-			btnTitle.Text = "$" .. abbreviate(cost)
+			btnTitle.Text = abbreviate(cost)
+			btnTitle.Position = UDim2.fromOffset(48, 6)
+			btnTitle.Size = UDim2.new(1, -56, 1, -12);
+			(r.btn :: any).Coin.Visible = true
 			local can = coins >= cost
 			r.btn.BackgroundColor3 = can and GREEN or GREY
 			affordable = affordable or can
@@ -1664,8 +1682,21 @@ for i, g in GameConfig.PlaytimeGifts do
 	corner(t, 14)
 	local st = stroke(t, INK, 3)
 	t.Parent = gifts
-	local icon = g.Kind == "Coins" and "$" or (g.Kind == "Luck" and "LUCK" or "EGG")
-	label(t, { Text = icon, Size = UDim2.new(1, -16, 0, 38), Position = UDim2.fromOffset(8, 8), TextColor3 = g.Kind == "Coins" and GOLD or (g.Kind == "Luck" and GREEN or PINK), ZIndex = 42 })
+	if g.Kind == "Coins" then
+		-- painted frog coin, matching the HUD coin counter
+		local coinImg = Instance.new("ImageLabel")
+		coinImg.BackgroundTransparency = 1
+		coinImg.Image = ICONS.Coin
+		coinImg.ScaleType = Enum.ScaleType.Fit
+		coinImg.AnchorPoint = Vector2.new(0.5, 0)
+		coinImg.Size = UDim2.fromOffset(40, 40)
+		coinImg.Position = UDim2.new(0.5, 0, 0, 7)
+		coinImg.ZIndex = 42
+		coinImg.Parent = t
+	else
+		local icon = g.Kind == "Luck" and "LUCK" or "EGG"
+		label(t, { Text = icon, Size = UDim2.new(1, -16, 0, 38), Position = UDim2.fromOffset(8, 8), TextColor3 = g.Kind == "Luck" and GREEN or PINK, ZIndex = 42 })
+	end
 	local reward = label(t, { Text = "", Size = UDim2.new(1, -12, 0, 28), Position = UDim2.fromOffset(6, 50), ZIndex = 42 })
 	local status = label(t, { Text = "", Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, 86), ZIndex = 42 })
 	t.Activated:Connect(function()
@@ -1702,7 +1733,7 @@ local function refreshGifts()
 	for i, t in giftTiles do
 		local g = t.gift
 		if g.Kind == "Coins" then
-			t.reward.Text = "$" .. abbreviate(math.floor(math.max(floorCoins, ips * g.Seconds)))
+			t.reward.Text = abbreviate(math.floor(math.max(floorCoins, ips * g.Seconds))) .. " coins"
 		elseif g.Kind == "Luck" then
 			t.reward.Text = "x2 Luck " .. g.LuckMinutes .. "m"
 		else
