@@ -41,13 +41,32 @@ local function teleportToPlot(player: Player)
 	end
 end
 
+local POND_FULL = "The pond is full. Try another server."
+
 local function startGameplay(player: Player)
 	if ready[player] or not player.Parent then
 		return
 	end
+	local blocked = DataService.BlockReason(player)
+	if blocked then
+		player:SetAttribute("ProfileNotice", blocked)
+		Notify:FireClient(player, "error", blocked)
+		return
+	end
+	-- A Studio session that found a live lock already set a notice. Leave that up.
+	local existingNotice = player:GetAttribute("ProfileNotice")
+	if typeof(existingNotice) ~= "string" or existingNotice == "" then
+		player:SetAttribute("ProfileNotice", "")
+	end
 	local plot = PlotService.Assign(player)
 	if not plot then
-		Notify:FireClient(player, "error", "Server full - no free plot")
+		player:SetAttribute("ProfileNotice", POND_FULL)
+		Notify:FireClient(player, "error", POND_FULL)
+		task.delay(5, function()
+			if player.Parent and not ready[player] then
+				player:Kick(POND_FULL)
+			end
+		end)
 		return
 	end
 	local data = DataService.Get(player)
@@ -88,6 +107,8 @@ local function onPlayerAdded(player: Player)
 	makeLeaderstats(player)
 	DataService.Load(player)
 	if not player.Parent then
+		-- Load may have taken the session lock after PlayerRemoving already ran.
+		DataService.Release(player)
 		return
 	end
 	player.CharacterAdded:Connect(function()
@@ -136,12 +157,12 @@ end);
 	end
 	return CodeService.Redeem(player, code)
 end;
-(Remotes.UseFreeEgg :: RemoteEvent).OnServerEvent:Connect(function(player)
+(Remotes.UseFreeEgg :: RemoteEvent).OnServerEvent:Connect(function(player, releaseCode)
 	local data = DataService.Get(player)
 	if not ready[player] or not data or (data.FreeRareEggs or 0) <= 0 then
 		return
 	end
-	local ok = GameService.Hatch(player, { free = true, minTier = 3 })
+	local ok = GameService.Hatch(player, { free = true, minTier = 3, release = tonumber(releaseCode) })
 	if ok then
 		data.FreeRareEggs -= 1
 		GameService.Sync(player)
@@ -161,16 +182,25 @@ local function requestEgg(player: Player, eggIndex: any)
 	if not ready[player] then
 		return
 	end
-	local idx = tonumber(eggIndex) or 1
+	local idx = 1
+	local release: number? = nil
+	if type(eggIndex) == "table" then
+		idx = tonumber(eggIndex.egg) or 1
+		release = tonumber(eggIndex.release)
+	else
+		idx = tonumber(eggIndex) or 1
+	end
 	if not GameConfig.Eggs[idx] then
 		return
 	end
 	local now = os.clock()
+	-- Limit successful hatches. A "pick a frog" reply does not count, so the tap that follows can land.
 	if now - (lastEggRequest[player] or 0) < 0.35 then
 		return
 	end
-	lastEggRequest[player] = now
-	GameService.Hatch(player, { egg = idx })
+	if GameService.Hatch(player, { egg = idx, release = release }) then
+		lastEggRequest[player] = now
+	end
 end
 for i, egg in GameConfig.Eggs do
 	local ped = workspace:FindFirstChild(egg.Pedestal)

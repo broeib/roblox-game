@@ -1,4 +1,6 @@
 -- Game passes, developer products (idempotent ProcessReceipt) and paid-random-item policy.
+local AnalyticsService = game:GetService("AnalyticsService")
+local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local PolicyService = game:GetService("PolicyService")
 local Players = game:GetService("Players")
@@ -82,11 +84,6 @@ function MonetizationService.Prompt(player: Player, kind: any, key: any)
 			Notify:FireClient(player, "error", "Not available in your region")
 			return
 		end
-		local data = DataService.Get(player)
-		if product.OneTime and data and data.StarterPack then
-			Notify:FireClient(player, "info", "You already own the " .. product.Name)
-			return
-		end
 		MarketplaceService:PromptProductPurchase(player, product.Id)
 	elseif kind == "skin" then
 		local skin = MonetizationConfig.SkinByKey(key)
@@ -138,12 +135,10 @@ local function registerHandlers()
 			return true
 		end
 	end
-	if P.StarterPack.Id ~= 0 then
-		-- if somehow bought twice, still grant (the purchase went through)
-		productHandlers[P.StarterPack.Id] = function(player, data)
+	if MonetizationConfig.RetiredStarterPackId ~= 0 then
+		-- Coins only. No luck boost and no rare egg, even if the purchase already went through.
+		productHandlers[MonetizationConfig.RetiredStarterPackId] = function(player, data)
 			data.StarterPack = true
-			data.LuckBoostUntil = math.max(os.time(), data.LuckBoostUntil or 0) + MonetizationConfig.LuckBoostSeconds
-			data.FreeRareEggs = (data.FreeRareEggs or 0) + 1
 			data.Coins += incomeCoins(player, data, MonetizationConfig.CoinPackSeconds)
 			return true
 		end
@@ -171,9 +166,33 @@ local function registerHandlers()
 	end
 end
 
+local function productSku(productId: number): string
+	for key, product in MonetizationConfig.Products do
+		if product.Id == productId then
+			return key
+		end
+	end
+	if productId == MonetizationConfig.RetiredStarterPackId then
+		return "StarterPack"
+	end
+	for _, skin in MonetizationConfig.Skins do
+		if skin.Id == productId then
+			return "Skin_" .. skin.Key
+		end
+	end
+	return tostring(productId)
+end
+
+local function restore(data: any, snap: any)
+	table.clear(data)
+	for k, v in snap do
+		data[k] = v
+	end
+end
+
 local function processReceipt(receipt)
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
-	if not player then
+	if not player or not DataService.IsPlayable(player) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local data = DataService.Get(player)
@@ -181,15 +200,26 @@ local function processReceipt(receipt)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	if table.find(data.ProcessedReceipts, receipt.PurchaseId) then
-		return Enum.ProductPurchaseDecision.PurchaseGranted -- already granted earlier
+		return Enum.ProductPurchaseDecision.PurchaseGranted -- saved on an earlier attempt
 	end
 	local handler = productHandlers[receipt.ProductId]
 	if not handler then
 		warn("[Monetization] no handler for product", receipt.ProductId)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
+	local encoded, snap = pcall(function()
+		return HttpService:JSONDecode(HttpService:JSONEncode(data))
+	end)
+	if not encoded then
+		warn("[Monetization] could not snapshot profile", snap)
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local coinsBefore = data.Coins
 	local ok, granted = pcall(handler, player, data)
 	if not ok or not granted then
+		restore(data, snap)
+		GameService.Sync(player)
+		PlotService.RenderUnits(player, data.Units)
 		warn("[Monetization] grant failed", receipt.ProductId, granted)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
@@ -199,7 +229,16 @@ local function processReceipt(receipt)
 	end
 	GameService.Sync(player)
 	if not DataService.SaveNow(player) then
+		restore(data, snap)
+		GameService.Sync(player)
+		PlotService.RenderUnits(player, data.Units)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	local gained = data.Coins - coinsBefore
+	if gained > 0 then
+		pcall(function()
+			AnalyticsService:LogEconomyEvent(player, Enum.AnalyticsEconomyFlowType.Source, "Coins", gained, data.Coins, Enum.AnalyticsEconomyTransactionType.IAP.Name, productSku(receipt.ProductId))
+		end)
 	end
 	Notify:FireClient(player, "info", "Thanks for your purchase!")
 	return Enum.ProductPurchaseDecision.PurchaseGranted

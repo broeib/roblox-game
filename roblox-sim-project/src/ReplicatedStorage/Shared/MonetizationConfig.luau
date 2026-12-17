@@ -17,11 +17,14 @@ MonetizationConfig.PlotSlotsBonus = 3
 MonetizationConfig.Products = {
 	CoinPack = { Id = 3747023893, Name = "Coin Pack", Description = "15 minutes of coins, instantly.", PriceRobux = 49, PaidRandomRelated = true },
 	LuckBoost = { Id = 3747023909, Name = "Luck Boost", Description = "2x rare hatch odds for 15 minutes.", PriceRobux = 79, PaidRandomRelated = true },
-	RebirthSkip = { Id = 3747023917, Name = "Rebirth Skip", Description = "Rebirth instantly, no coins needed.", PriceRobux = 99 },
-	-- one-time bundle, shown in the shop after the first rebirth
-	StarterPack = { Id = 3747203918, Name = "Starter Pack", Description = "15 min Luck Boost, a free Rare Egg and 15 minutes of coins.", PriceRobux = 99, PaidRandomRelated = true, OneTime = true },
+	RebirthSkip = { Id = 3747023917, Name = "Rebirth Skip", Description = "Rebirth instantly, no coins needed. Your Plot returns to one starter Frog.", PriceRobux = 99 },
 	MegaCoinPack = { Id = 3747203929, Name = "Mega Coin Pack", Description = "1 hour of coins, instantly.", PriceRobux = 199, PaidRandomRelated = true },
 }
+
+-- Place version 40 sold this (luck + a Rare Egg + coins). It is not offered: a Robux product
+-- may not grant a hatch or change odds, and the coins alone are already the Coin Pack.
+-- A receipt for a copy already bought grants the coins only.
+MonetizationConfig.RetiredStarterPackId = 3747203918
 
 -- SKIN SHOP (each skin is a developer product, ownership saved per player)
 MonetizationConfig.Skins = {

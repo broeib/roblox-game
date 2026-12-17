@@ -1,0 +1,5 @@
+# One live server holds a profile
+
+A Frog profile can be open on two servers when a player joins again before the previous server finishes its leave-save. With Trade in the game, the later save drops or duplicates Frogs. The profile key carries a session lock: the server's JobId and the time it last wrote. A second server does not load a playable profile while that lock is younger than three minutes. Each successful save refreshes the lock. Leaving clears it. Studio play does not take the lock, and it will not overwrite a profile a live server still holds.
+
+We considered no lock, and a lock that never expires. No lock keeps the Trade race. A lock with no expiry traps the profile after a crash. Three minutes is long enough for a save to retry and short enough that a dead server lets the player rejoin. A player whose load fails, or whose profile is locked, can walk the pond. They cannot Hatch, Rebirth, Trade, redeem a code, claim a gift, or spend Robux until a later join loads the profile. A receipt in that state stays ungranted so Roblox retries it.

@@ -92,8 +92,9 @@ function GameConfig.AreaAt(pos: Vector3): any
 	return nil
 end
 
--- Mutations: rare variants rolled on every hatch, and again whenever a merge creates a frog.
--- A merge keeps the mutation of the frogs merged (3 Shiny Commons -> Shiny Uncommon) and can roll a better one.
+-- Mutations: rare variants rolled on a random hatch, and again when a random hatch's merge creates a frog.
+-- A merge keeps the mutation of the frogs merged (3 Shiny Commons -> Shiny Uncommon).
+-- A random hatch can roll a better one. A posted hatch never rolls.
 -- Luck boosts multiply these chances too (shown in the odds panel).
 GameConfig.Mutations = {
 	{ Id = "Shiny", Name = "Shiny", Mult = 2, HatchChance = 1 / 40, MergeChance = 1 / 12, Color = Color3.fromRGB(255, 225, 110) },
@@ -193,6 +194,145 @@ function GameConfig.RollTier(rng: Random, eggIndex: number?, luckMultiplier: num
 		end
 	end
 	return GameConfig.MinTier(eggIndex or 1)
+end
+
+-- Actual mutation odds for one hatch. Rarest is tested first, so the four results partition 1.
+-- Index 0 is no mutation. Luck is the same multiplier the roll uses.
+function GameConfig.MutationChances(luckMultiplier: number?): { number }
+	local luck = luckMultiplier or 1
+	local remain = 1
+	local p: { number } = { [0] = 0 }
+	for i = #GameConfig.Mutations, 1, -1 do
+		local c = math.clamp(GameConfig.Mutations[i].HatchChance * luck, 0, 1)
+		p[i] = remain * c
+		remain *= (1 - c)
+	end
+	p[0] = remain
+	return p
+end
+
+-- Percent chance of one exact frog (tier and mutation together). The 24 figures for an egg sum to 100.
+function GameConfig.OutcomePercent(eggIndex: number, tier: number, mutation: number, luckMultiplier: number?): number
+	local odds = GameConfig.GetOdds(eggIndex, luckMultiplier)
+	local chances = GameConfig.MutationChances(luckMultiplier)
+	return (odds[tier] or 0) * (chances[mutation] or 0)
+end
+
+-- Chance a merge roll lands on exactly toMut, starting from fromMut, rarest first.
+function GameConfig.MergeUpgradeChance(fromMut: number, toMut: number, luckMultiplier: number?): number
+	local luck = luckMultiplier or 1
+	local remain = 1
+	for i = #GameConfig.Mutations, fromMut + 1, -1 do
+		local c = math.clamp(GameConfig.Mutations[i].MergeChance * luck, 0, 1)
+		if i == toMut then
+			return remain * c
+		end
+		remain *= (1 - c)
+	end
+	return 0
+end
+
+function GameConfig.FormatPercent(p: number): string
+	if p <= 0 then
+		return "0%"
+	elseif p >= 10 then
+		return string.format("%.1f%%", p)
+	elseif p >= 1 then
+		return string.format("%.2f%%", p)
+	elseif p >= 0.01 then
+		return string.format("%.4f%%", p)
+	end
+	return string.format("%.6f%%", p)
+end
+
+-- Posted hatches. Tier counts match the published odds over every 1000 paid hatches of that egg.
+-- Mutations follow a fixed rule on the lifetime purchase number: Glitch every 2500th,
+-- otherwise Crystal every 300th, otherwise Shiny every 40th. Rares are spread through the
+-- cycle. Rebirth does not move the place.
+local function buildTierCycle(odds: { number }): { number }
+	local cycle = 1000
+	local counts: { number } = {}
+	local sum = 0
+	local minT = 1
+	local foundMin = false
+	for i, o in odds do
+		local n = math.floor(o * 10 + 0.5)
+		counts[i] = n
+		sum += n
+		if o > 0 and not foundMin then
+			minT = i
+			foundMin = true
+		end
+	end
+	counts[minT] = (counts[minT] or 0) + (cycle - sum)
+	local slots = table.create(cycle, 0)
+	local function place(tier: number, n: number)
+		if n <= 0 then
+			return
+		end
+		local step = cycle / n
+		for k = 0, n - 1 do
+			local idx = math.floor((k + 0.5) * step) % cycle + 1
+			local guard = 0
+			while slots[idx] ~= 0 and guard < cycle do
+				idx = idx % cycle + 1
+				guard += 1
+			end
+			slots[idx] = tier
+		end
+	end
+	for tier = #odds, 1, -1 do
+		if tier ~= minT then
+			place(tier, counts[tier] or 0)
+		end
+	end
+	for i = 1, cycle do
+		if slots[i] == 0 then
+			slots[i] = minT
+		end
+	end
+	return slots
+end
+
+local tierCycles: { { number } } = {}
+for eggIndex, egg in GameConfig.Eggs do
+	tierCycles[eggIndex] = buildTierCycle(egg.Odds)
+end
+
+function GameConfig.ScheduledMutation(place: number): number
+	if place % 2500 == 0 then
+		return 3
+	elseif place % 300 == 0 then
+		return 2
+	elseif place % 40 == 0 then
+		return 1
+	end
+	return 0
+end
+
+function GameConfig.ScheduledTier(eggIndex: number, place: number): number
+	local cycle = tierCycles[eggIndex]
+	local slot = ((place - 1) % #cycle) + 1
+	return cycle[slot]
+end
+
+function GameConfig.ScheduledCode(eggIndex: number, place: number): number
+	return GameConfig.Encode(eggIndex, GameConfig.ScheduledTier(eggIndex, place), GameConfig.ScheduledMutation(place))
+end
+
+function GameConfig.ScheduleRule(eggIndex: number, place: number): string
+	local egg = GameConfig.Eggs[eggIndex]
+	local bits = {}
+	for i, o in egg.Odds do
+		if o > 0 then
+			table.insert(bits, string.format("%d %s", math.floor(o * 10 + 0.5), GameConfig.Rarities[i].Name))
+		end
+	end
+	return string.format(
+		"Every 1000 paid hatches: %s. Spread through the cycle, not piled at the start. Next is hatch %d. Glitch every 2500th, else Crystal every 300th, else Shiny every 40th.",
+		table.concat(bits, ", "),
+		place
+	)
 end
 
 function GameConfig.EggPrice(eggIndex: number, bought: number): number

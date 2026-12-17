@@ -236,6 +236,17 @@ function GameService.Sync(player: Player)
 	player:SetAttribute("UnitCap", GameService.UnitCap(player))
 	player:SetAttribute("OwnsStarterPack", data.StarterPack == true)
 	player:SetAttribute("FreeRareEggs", data.FreeRareEggs or 0)
+	local restricted = player:GetAttribute("PaidRandomRestricted") == true
+	local schedCodes = {}
+	local schedAt = {}
+	local lifetime = data.LifetimeHatches or {}
+	for i, egg in GameConfig.Eggs do
+		local place = (lifetime[egg.Id] or 0) + 1
+		schedAt[i] = tostring(place)
+		schedCodes[i] = if restricted then tostring(GameConfig.ScheduledCode(i, place)) else "0"
+	end
+	player:SetAttribute("SchedCodes", table.concat(schedCodes, ","))
+	player:SetAttribute("SchedAt", table.concat(schedAt, ","))
 	player:SetAttribute("LuckMultiplier", GameService.LuckMultiplier(player))
 	player:SetAttribute("LuckBoostUntil", data.LuckBoostUntil or 0)
 	player:SetAttribute("EquippedSkin", data.EquippedSkin or "")
@@ -432,24 +443,19 @@ function GameService.ApplyMerges(units: { number }, mutationRng: Random?, luck: 
 	return merges
 end
 
--- Strict cap: if over the cap, release the lowest-value frogs (never below 1 frog).
-local function enforceCap(units: { number }, cap: number): { number }
-	local released = {}
-	while #units > cap do
-		local worstI, worstV = 1, math.huge
-		for i, code in units do
-			local v = GameConfig.UnitValue(code)
-			if v < worstV then
-				worstI, worstV = i, v
-			end
-		end
-		table.insert(released, table.remove(units, worstI))
-	end
-	return released
+-- Would this known frog, after merges, still fit? Used only for posted hatches, whose result is already named.
+local function fitsAfterMerge(units: { number }, code: number, cap: number): boolean
+	local copy = table.clone(units)
+	table.insert(copy, code)
+	GameService.ApplyMerges(copy)
+	return #copy <= cap
 end
 
 ---------------------------------------------------------------- hatching
--- opts: { egg: number?, free: boolean?, minTier: number? }
+-- opts: { egg: number?, free: boolean?, minTier: number?, release: number? }
+-- A full plot never drops a frog on its own. A random hatch (paid or free) waits until the
+-- player names the frog to release. A posted hatch asks only when the named frog would still
+-- leave the plot over the cap after merges. The chosen frog leaves only if the hatch succeeds.
 function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, string?)
 	opts = opts or {}
 	local eggIndex = tonumber(opts.egg) or 1
@@ -464,51 +470,93 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 	if not data or not PlotService.Get(player) then
 		return false, "not ready"
 	end
-	if not opts.free then
-		local ok, why = GameService.EggAvailable(data, egg)
-		if not ok then
+	data.LifetimeHatches = data.LifetimeHatches or {}
+	local free = opts.free == true
+	if not free then
+		local okEgg, why = GameService.EggAvailable(data, egg)
+		if not okEgg then
 			Notify:FireClient(player, "error", why)
 			return false, "LOCKED"
+		end
+		local price = GameConfig.EggPrice(eggIndex, data.EggsBought[egg.Id] or 0)
+		if data.Coins < price then
+			Notify:FireClient(player, "error", "Not enough coins - collect pearls & sell!")
+			return false, "NO_COINS"
+		end
+	end
+	local restricted = (not free) and player:GetAttribute("PaidRandomRestricted") == true
+	local postedCode: number? = nil
+	if restricted then
+		local place = (data.LifetimeHatches[egg.Id] or 0) + 1
+		postedCode = GameConfig.ScheduledCode(eggIndex, place)
+	end
+	local cap = GameService.UnitCap(player)
+	local full = #data.Units >= cap
+	local needsRelease = full and not (postedCode ~= nil and fitsAfterMerge(data.Units, postedCode :: number, cap))
+	local releaseCode = tonumber(opts.release)
+	if needsRelease then
+		if not releaseCode or count(data.Units, releaseCode) < 1 then
+			Notify:FireClient(player, "release", { egg = eggIndex, free = free })
+			return false, "NEED_RELEASE"
 		end
 	end
 	busy[player] = true
 	local ok, reason = pcall(function()
-		if not opts.free then
+		local removed: number? = nil
+		if needsRelease then
+			remove(data.Units, releaseCode :: number, 1)
+			removed = releaseCode
+		end
+		if not free then
 			local price = GameConfig.EggPrice(eggIndex, data.EggsBought[egg.Id] or 0)
-			if data.Coins < price then
-				error("NO_COINS", 0)
-			end
 			data.Coins -= price
 			data.EggsBought[egg.Id] = (data.EggsBought[egg.Id] or 0) + 1
+			data.LifetimeHatches[egg.Id] = (data.LifetimeHatches[egg.Id] or 0) + 1
 			pcall(function()
 				AnalyticsService:LogEconomyEvent(player, Enum.AnalyticsEconomyFlowType.Sink, "Coins", price, data.Coins, Enum.AnalyticsEconomyTransactionType.Shop.Name, egg.Id)
 			end)
 		end
 		local luck = GameService.LuckMultiplier(player)
-		local tier = GameConfig.RollTier(rng, eggIndex, luck)
-		if opts.minTier and tier < opts.minTier then
-			tier = opts.minTier
+		local code: number
+		local tier: number
+		local mutation: number
+		if postedCode then
+			code = postedCode
+			_, tier, mutation = GameConfig.Decode(code)
+		else
+			tier = GameConfig.RollTier(rng, eggIndex, luck)
+			if opts.minTier and tier < opts.minTier then
+				tier = opts.minTier
+			end
+			mutation = GameConfig.RollMutation(rng, "Hatch", luck)
+			code = GameConfig.Encode(eggIndex, tier, mutation)
 		end
-		local mutation = GameConfig.RollMutation(rng, "Hatch", luck)
-		local code = GameConfig.Encode(eggIndex, tier, mutation)
 		table.insert(data.Units, code)
 		data.TotalHatched += 1
 		if mutation > 0 then
 			data.Mutated = (data.Mutated or 0) + 1
 		end
-		local merges = GameService.ApplyMerges(data.Units, rng, luck)
+		-- Posted hatches do not roll a merge mutation. Free and random hatches still do.
+		local mergeRng = if postedCode then nil else rng
+		local merges = GameService.ApplyMerges(data.Units, mergeRng, luck)
 		for _, m in merges do
 			local _, _, fromM = GameConfig.Decode(m[1])
 			local _, _, toM = GameConfig.Decode(m[2])
-			if toM > fromM then
+			if mergeRng and toM > fromM then
 				data.Mutated = (data.Mutated or 0) + 1
 				if toM >= 2 then
-					Notify:FireAllClients("announce", { name = player.DisplayName, code = m[2], odds = 100 * GameConfig.Mutations[toM].MergeChance * luck, merged = true })
+					local chance = GameConfig.MergeUpgradeChance(fromM, toM, luck) * 100
+					Notify:FireAllClients("announce", { name = player.DisplayName, code = m[2], odds = chance, merged = true })
 				end
 			end
 		end
 		data.Merges = (data.Merges or 0) + #merges
-		local released = enforceCap(data.Units, GameService.UnitCap(player))
+		local _, tierNow = GameConfig.Decode(code)
+		local have = count(data.Units, code)
+		local progress: number? = nil
+		if tierNow < GameConfig.MaxMergeTier and have > 0 and have < GameConfig.MergeCount then
+			progress = have
+		end
 		-- index discovery (hatched code + anything created by merges)
 		local newCodes = {}
 		local function discover(c: number)
@@ -530,24 +578,24 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 		HatchResult:FireClient(player, code, merges, {
 			isNew = table.find(newCodes, code) ~= nil,
 			newCodes = newCodes,
-			released = released,
+			released = if removed then { removed } else {},
+			posted = postedCode ~= nil,
+			progress = progress,
+			odds = if postedCode then nil else GameConfig.OutcomePercent(eggIndex, tier, mutation, luck),
 		})
-		if tier >= 5 or mutation >= 2 then
-			local odds = GameConfig.GetOdds(eggIndex, 1)[tier]
-			if mutation > 0 then
-				odds *= GameConfig.Mutations[mutation].HatchChance
-			end
-			Notify:FireAllClients("announce", { name = player.DisplayName, code = code, odds = odds })
+		-- Banner only for a rolled Secret, Crystal, or Glitch. A posted hatch never raises one.
+		if not postedCode and (tier == GameConfig.SecretTier or mutation >= 2) then
+			Notify:FireAllClients("announce", {
+				name = player.DisplayName,
+				code = code,
+				odds = GameConfig.OutcomePercent(eggIndex, tier, mutation, luck),
+			})
 		end
 	end)
 	busy[player] = nil
 	if not ok then
 		local msg = tostring(reason)
-		if msg == "NO_COINS" then
-			Notify:FireClient(player, "error", "Not enough coins - collect pearls & sell!")
-		else
-			warn("[GameService] hatch error:", msg)
-		end
+		warn("[GameService] hatch error:", msg)
 		return false, msg
 	end
 	GameService.CheckTutorial(player)
@@ -632,6 +680,9 @@ function GameService.Sell(player: Player): number
 	data.Coins += earned
 	data.LifetimeCoins = (data.LifetimeCoins or 0) + earned
 	GameService.Sync(player)
+	pcall(function()
+		AnalyticsService:LogEconomyEvent(player, Enum.AnalyticsEconomyFlowType.Source, "Coins", earned, data.Coins, Enum.AnalyticsEconomyTransactionType.Gameplay.Name, "Sell")
+	end)
 	Notify:FireClient(player, "sell", earned)
 	GameService.CheckTutorial(player)
 	return earned
