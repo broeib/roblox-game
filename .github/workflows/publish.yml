@@ -26,12 +26,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install Rokit tools (rojo, lune)
+        env:
+          # authenticated GitHub API calls; anonymous ones get rate-limited (403) on shared runners
+          GITHUB_PAT: ${{ github.token }}
         run: |
           if ! [ -x "$HOME/.rokit/bin/rokit" ]; then
             curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
           fi
           echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
-      - run: rokit install --no-trust-check
+      - run: |
+          rokit authenticate github --token "$GITHUB_TOKEN" --skip-verify
+          rokit install --no-trust-check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Publish
         run: |
           if [ "${{ inputs.allow_studio_only_types }}" = "true" ]; then
