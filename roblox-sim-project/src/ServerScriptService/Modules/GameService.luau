@@ -674,19 +674,50 @@ function GameService.ApplyMerges(units: { number }, mutationRng: Random?, luck: 
 	return merges
 end
 
--- Would this known frog, after merges, still fit? Used only for posted hatches, whose result is already named.
-local function fitsAfterMerge(units: { number }, code: number, cap: number): boolean
-	local copy = table.clone(units)
-	table.insert(copy, code)
-	GameService.ApplyMerges(copy)
-	return #copy <= cap
+---------------------------------------------------------------- hatching
+-- Releases the weakest unlocked frogs until the plot is back at the cap. Lowest effective pearl
+-- value goes first; on a tie, the frog with fewer copies goes, so a near-merge pair stays together.
+-- Locked frogs never leave. Returns the released codes.
+local function releaseWeakest(data: any, cap: number): { number }
+	local released: { number } = {}
+	local maxEggMult = GameService.MaxUnlockedEggMult(data)
+	while #data.Units > cap do
+		local have: { [number]: number } = {}
+		for _, c in data.Units do
+			have[c] = (have[c] or 0) + 1
+		end
+		local pick: number? = nil
+		local pickValue, pickHave = math.huge, math.huge
+		for c, n in have do
+			local locked = (data.Locked and data.Locked[tostring(c)]) or 0
+			if n > locked then
+				local v = GameConfig.EffectiveUnitValue(c, maxEggMult)
+				if v < pickValue or (v == pickValue and n < pickHave) then
+					pick, pickValue, pickHave = c, v, n
+				end
+			end
+		end
+		if not pick then
+			break
+		end
+		remove(data.Units, pick, 1)
+		table.insert(released, pick)
+	end
+	return released
 end
 
----------------------------------------------------------------- hatching
+local function lockedTotal(data: any): number
+	local n = 0
+	for k, locked in data.Locked or {} do
+		n += math.min(locked, count(data.Units, tonumber(k) or -1))
+	end
+	return n
+end
+
 -- opts: { egg: number?, free: boolean?, minTier: number?, release: number?, count: number? }
--- A full plot never drops a frog on its own. A random hatch (paid or free) waits until the
--- player names the frog to release. A posted hatch asks only when the named frog would still
--- leave the plot over the cap after merges. The chosen frog leaves only if the hatch succeeds.
+-- A full plot makes room on its own: the egg hatches (and merges) first, then the weakest unlocked
+-- frogs are released until the plot is back at the cap. A frog the player names in opts.release
+-- leaves first instead. A plot where every frog is locked refuses the hatch, so nothing is spent.
 function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, string?)
 	opts = opts or {}
 	local eggIndex = tonumber(opts.egg) or 1
@@ -723,27 +754,25 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 	end
 	local cap = GameService.UnitCap(player)
 	local full = #data.Units >= cap
-	local needsRelease = full and not (postedCode ~= nil and fitsAfterMerge(data.Units, postedCode :: number, cap))
 	local releaseCode = tonumber(opts.release)
-	if needsRelease then
-		if not releaseCode or count(data.Units, releaseCode) < 1 then
-			Notify:FireClient(player, "release", { egg = eggIndex, free = free })
-			return false, "NEED_RELEASE"
-		end
+	local manualRelease = full and releaseCode ~= nil and count(data.Units, releaseCode) >= 1
+	if full and not manualRelease and lockedTotal(data) >= cap then
+		Notify:FireClient(player, "error", "Every frog on your plot is locked. Unlock one in FROGS to make room.")
+		return false, "ALL_LOCKED"
 	end
 	local maxBatch = if opts.free then 1 else GameConfig.MaxHatchCount(data.Rebirths or 0, player:GetAttribute("OwnsHatch8x") == true)
 	local wantCount = math.clamp(math.floor(tonumber(opts.count) or 1), 1, maxBatch)
 	busy[player] = true
 	local ok, reason = pcall(function()
 		local removed: number? = nil
-		if needsRelease then
+		if manualRelease then
 			remove(data.Units, releaseCode :: number, 1)
 			removed = releaseCode
 		end
 		local luck = GameService.LuckMultiplier(player)
 		local hatchedCodes: { number } = {}
 		local totalSpent = 0
-		local batch = if postedCode or free or needsRelease then 1 else math.min(wantCount, math.max(1, cap - #data.Units))
+		local batch = if postedCode or free then 1 else wantCount
 		for n = 1, batch do
 			if not free then
 				local price = GameConfig.EggPrice(eggIndex, data.EggsBought[egg.Id] or 0)
@@ -800,6 +829,11 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 		end
 		data.Merges = (data.Merges or 0) + #merges
 		trimLocked(data)
+		local released = if removed then { removed } else {}
+		for _, c in releaseWeakest(data, cap) do
+			table.insert(released, c)
+		end
+		trimLocked(data)
 		-- index discovery (hatched codes + anything created by merges)
 		local newCodes = {}
 		local function discover(c: number)
@@ -843,7 +877,7 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 			codes = hatchedCodes,
 			isNew = table.find(newCodes, bestCode) ~= nil or #newCodes > 0,
 			newCodes = newCodes,
-			released = if removed then { removed } else {},
+			released = released,
 			posted = postedCode ~= nil,
 			progress = progress,
 			odds = if postedCode then nil else GameConfig.OutcomePercent(eggIndex, bestTier, bestMut, luck),

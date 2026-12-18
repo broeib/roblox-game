@@ -1225,7 +1225,6 @@ local resultSub = label(overlay, { Name = "Sub", AnchorPoint = Vector2.new(0.5, 
 local tapHint = label(overlay, { Name = "Tap", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.68, 112), Size = UDim2.fromOffset(300, 24), Text = "tap to continue", TextTransparency = 0.3, ZIndex = 34, Visible = false })
 
 local hatching = false
-local stopPick: () -> () = function() end
 local vpModel: Model? = nil
 local vpBase: CFrame = CFrame.identity
 local raysOn = false
@@ -1255,7 +1254,6 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 	local rarity = GameConfig.Rarities[tier]
 	local eggDef = GameConfig.Eggs[eggIndex]
 	hatching = true
-	stopPick()
 	closeModal(false)
 	oddsPanel.Visible = false
 	skipRequested = false
@@ -1401,7 +1399,10 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 	end
 	local released = info.released or {}
 	if #released > 0 then
-		showToast("Made room: " .. GameConfig.UnitName(released[1]), Color3.fromRGB(255, 220, 160), 2.2)
+		local text = if #released == 1
+			then "Plot full: released " .. GameConfig.UnitName(released[1])
+			else string.format("Plot full: released %d weakest frogs", #released)
+		showToast(text, Color3.fromRGB(255, 220, 160), 2.2)
 	end
 end
 
@@ -2638,103 +2639,6 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 coinsLabel.Text = abbreviate(shownCoins)
 
-local picking = false
-local pickFree = false
-local pickEgg = 1
-local bound: { [ClickDetector]: boolean } = {}
-local pickBar = Instance.new("Frame")
-pickBar.Name = "ReleaseBar"
-pickBar.AnchorPoint = Vector2.new(0.5, 1)
-pickBar.Position = UDim2.new(0.5, 0, 1, -24)
-pickBar.Size = UDim2.fromOffset(420, 64)
-pickBar.BackgroundColor3 = DARK
-pickBar.Visible = false
-pickBar.ZIndex = 50
-corner(pickBar, 16)
-stroke(pickBar, GOLD, 3)
-pickBar.Parent = gui
-label(pickBar, { Text = "Tap a frog to make room", Size = UDim2.new(1, -130, 1, -12), Position = UDim2.fromOffset(16, 6), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 51 })
-local cancelPick = button(pickBar, "Cancel", "CANCEL", RED, UDim2.fromOffset(100, 40))
-cancelPick.AnchorPoint = Vector2.new(1, 0.5)
-cancelPick.Position = UDim2.new(1, -12, 0.5, 0)
-cancelPick.ZIndex = 52
-
-local function bindPicks()
-	if not picking then
-		return
-	end
-	local plotName = player:GetAttribute("PlotName")
-	local plots = workspace:FindFirstChild("Plots")
-	local plot = plotName and plots and plots:FindFirstChild(plotName)
-	local folder = plot and plot:FindFirstChild("Units")
-	if not folder then
-		return
-	end
-	for _, model in folder:GetChildren() do
-		if model:IsA("Model") then
-			if not model:FindFirstChild("PickGlow") then
-				local glow = Instance.new("Highlight")
-				glow.Name = "PickGlow"
-				glow.FillColor = Color3.fromRGB(255, 220, 120)
-				glow.FillTransparency = 0.55
-				glow.OutlineColor = Color3.fromRGB(255, 240, 180)
-				glow.Parent = model
-			end
-			local hit = model:FindFirstChild("Pick")
-			local detector = hit and hit:FindFirstChildOfClass("ClickDetector")
-			if detector and not bound[detector] then
-				bound[detector] = true
-				detector.MouseClick:Connect(function()
-					if not picking or hatching then
-						return
-					end
-					local code = model:GetAttribute("UnitCode")
-					local wasFree = pickFree
-					local eggIndex = pickEgg
-					stopPick()
-					if wasFree then
-						UseFreeEgg:FireServer(code)
-					else
-						BuyEgg:FireServer({ egg = eggIndex, release = code })
-					end
-				end)
-			end
-		end
-	end
-end
-
-stopPick = function()
-	picking = false
-	pickBar.Visible = false
-	local plotName = player:GetAttribute("PlotName")
-	local plots = workspace:FindFirstChild("Plots")
-	local plot = plotName and plots and plots:FindFirstChild(plotName)
-	local folder = plot and plot:FindFirstChild("Units")
-	if folder then
-		for _, model in folder:GetChildren() do
-			local glow = model:FindFirstChild("PickGlow")
-			if glow then
-				glow:Destroy()
-			end
-		end
-	end
-end
-
-local function startPick(free: boolean, eggIndex: number)
-	picking = true
-	pickFree = free
-	pickEgg = eggIndex
-	pickBar.Visible = true
-	task.defer(bindPicks)
-end
-
-cancelPick.Activated:Connect(stopPick)
-player:GetAttributeChangedSignal("Units"):Connect(function()
-	if picking then
-		task.defer(bindPicks)
-	end
-end)
-
 eggBtn.Activated:Connect(function()
 	if hatching then
 		return
@@ -2867,10 +2771,6 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 				showToast(string.upper(p.unlocked) .. " UNLOCKED!", GOLD, 3)
 			end)
 		end
-	elseif kind == "release" then
-		local p = type(payload) == "table" and payload or {}
-		startPick(p.free == true, tonumber(p.egg) or selectedEgg)
-		showToast("Tap a frog to make room. It leaves only if the hatch works.", Color3.fromRGB(255, 220, 160), 2.6)
 	elseif kind == "announce" then
 		local p = payload
 		local _, tier = GameConfig.Decode(p.code)

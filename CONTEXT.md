@@ -69,7 +69,7 @@ A Hatch bought by a player who cannot use paid random items. The Frog comes from
 _Avoid_: Pity, bonus roll, guaranteed legendary
 
 **Release**:
-Removing a Frog from a full Plot so a Hatch can fit, or manually releasing an unlocked Frog from the Frog Manager.
+Removing a Frog from the Plot. A Hatch on a full Plot automatically releases the weakest unlocked Frogs until the Plot is back at the cap; a player can also release an unlocked Frog by hand from the Frog Manager.
 _Avoid_: Sell
 
 **Free Rare Egg**:

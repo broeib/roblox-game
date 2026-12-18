@@ -145,20 +145,6 @@ function PlotService.RenderUnits(player: Player, units: { number })
 		model:PivotTo(CFrame.lookAt(ground, Vector3.new(facing.X, ground.Y, facing.Z)))
 		model:SetAttribute("UnitCode", code)
 		model:SetAttribute("NextDrop", os.clock() + rng:NextNumber(0.2, GameConfig.DropInterval))
-		-- Invisible tap target. Frog parts are CanQuery false, so a mouse click would miss them.
-		local hit = Instance.new("Part")
-		hit.Name = "Pick"
-		hit.Size = Vector3.new(6, 7, 6)
-		hit.Transparency = 1
-		hit.Anchored = true
-		hit.CanCollide = false
-		hit.CanTouch = false
-		hit.CanQuery = true
-		hit.CFrame = model:GetPivot() + Vector3.new(0, 2.5, 0)
-		hit.Parent = model
-		local click = Instance.new("ClickDetector")
-		click.MaxActivationDistance = 120
-		click.Parent = hit
 		model.Parent = unitsFolder
 	end
 end
