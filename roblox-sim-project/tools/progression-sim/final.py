@@ -2,7 +2,7 @@ import sys, json, statistics as st
 from multiprocessing import Pool
 import os; HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE)
 import sim2
-TABLE=[1e3,75e3,1.6e6,180e6,400e6,1.2e9,4.5e9,6.5e9,9e9,11e9,16e9,20e9,25e9,35e9,40e9,60e9,75e9,100e9,125e9,160e9,200e9,280e9,350e9,480e9,600e9,700e9,800e9,925e9,1.15e12,1.45e12]
+TABLE=[1e3,85e3,2e6,220e6,1.375e9,4.5e9,16.25e9,25e9,37.5e9,50e9,150e9,200e9,275e9,375e9,1e12,1.35e12,1.825e12,2.45e12,6.5e12,8.75e12,11.75e12,15.75e12,4.675e13,6.05e13,8.25e13,11e13,3.275e14,4.35e14,5.925e14,7.975e14,2.375e15]
 def one(a):
     s,P=a; return sim2.run(s,P["hours"],P)
 def rep(label,ch,n=16):
