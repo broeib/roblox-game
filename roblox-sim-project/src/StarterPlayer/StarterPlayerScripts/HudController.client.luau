@@ -2664,7 +2664,8 @@ local function bindPicks()
 		return
 	end
 	local plotName = player:GetAttribute("PlotName")
-	local plot = plotName and workspace:FindFirstChild(plotName)
+	local plots = workspace:FindFirstChild("Plots")
+	local plot = plotName and plots and plots:FindFirstChild(plotName)
 	local folder = plot and plot:FindFirstChild("Units")
 	if not folder then
 		return
@@ -2706,7 +2707,8 @@ stopPick = function()
 	picking = false
 	pickBar.Visible = false
 	local plotName = player:GetAttribute("PlotName")
-	local plot = plotName and workspace:FindFirstChild(plotName)
+	local plots = workspace:FindFirstChild("Plots")
+	local plot = plotName and plots and plots:FindFirstChild(plotName)
 	local folder = plot and plot:FindFirstChild("Units")
 	if folder then
 		for _, model in folder:GetChildren() do
