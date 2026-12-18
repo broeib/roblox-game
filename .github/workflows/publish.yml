@@ -24,7 +24,7 @@ jobs:
     env:
       ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rokit tools (rojo, lune)
         run: |
           if ! [ -x "$HOME/.rokit/bin/rokit" ]; then

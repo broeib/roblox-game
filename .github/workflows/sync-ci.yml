@@ -13,7 +13,7 @@ jobs:
       run:
         working-directory: roblox-sim-project
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rokit tools (rojo, lune)
         run: |
           if ! [ -x "$HOME/.rokit/bin/rokit" ]; then
@@ -22,7 +22,7 @@ jobs:
           echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
       - run: rokit install --no-trust-check
       - run: lune run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: MochiFrogs.rbxl
           path: roblox-sim-project/build/MochiFrogs.rbxl
