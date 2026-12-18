@@ -90,9 +90,9 @@ end
 -- Landmarks: big structures on the Plot. Pos is plot-local (entrance is -Z). Each does one small thing.
 export type Landmark = { Id: string, Name: string, Rebirth: number, Pos: Vector3, Effect: string }
 GameConfig.Landmarks = {
-	{ Id = "Fountain", Name = "Lily Fountain", Rebirth = 5, Pos = Vector3.new(-16, 0, 17), Effect = "+10% Pearl value" },
-	{ Id = "Lanterns", Name = "Lantern Pond", Rebirth = 10, Pos = Vector3.new(16, 0, 17), Effect = "Frogs drop Pearls 10% faster" },
-	{ Id = "Statue", Name = "Giant Mochi Frog", Rebirth = 15, Pos = Vector3.new(0, 0, 19), Effect = "Spits 3 Runaway Pearls every 3 minutes" },
+	{ Id = "Fountain", Name = "Lily Fountain", Rebirth = 5, Pos = Vector3.new(-16.5, 0, 18), Effect = "+10% Pearl value" },
+	{ Id = "Lanterns", Name = "Lantern Pond", Rebirth = 10, Pos = Vector3.new(16.5, 0, 18), Effect = "Frogs drop Pearls 10% faster" },
+	{ Id = "Statue", Name = "Giant Mochi Frog", Rebirth = 15, Pos = Vector3.new(0, 0, 18.5), Effect = "Spits 3 Runaway Pearls every 3 minutes" },
 	{ Id = "Canopy", Name = "Aurora Canopy", Rebirth = 20, Pos = Vector3.new(18, 0, 2), Effect = "Runaway Pearls appear 25% more often" },
 } :: { Landmark }
 

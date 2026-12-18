@@ -457,19 +457,26 @@ local function decorateRunawayPearl(inst: Instance)
 
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "RunawayBang"
-	bb.AlwaysOnTop = true
-	bb.Size = UDim2.fromOffset(38, 38)
+	-- not AlwaysOnTop: in playtests an AlwaysOnTop badge here never drew; it floats above the pearl anyway
+	bb.AlwaysOnTop = false
+	-- sized in studs (with a pixel floor) so it reads at the pearl's scale instead of a speck
+	bb.Size = UDim2.new(1.8, 22, 1.8, 22)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
 	bb.MaxDistance = 140
+	bb.LightInfluence = 0
 	bb.Parent = inst
 
 	local lbl = Instance.new("TextLabel")
-	lbl.BackgroundTransparency = 1
+	lbl.BackgroundTransparency = 0
+	lbl.BackgroundColor3 = if isGolden then Color3.fromRGB(255, 170, 30) else Color3.fromRGB(255, 95, 160)
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(0.5, 0)
+	round.Parent = lbl
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.Font = Enum.Font.FredokaOne
 	lbl.TextScaled = true
 	lbl.Text = "!"
-	lbl.TextColor3 = if isGolden then Color3.fromRGB(255, 220, 70) else Color3.fromRGB(255, 245, 255)
+	lbl.TextColor3 = Color3.new(1, 1, 1)
 	local stroke = Instance.new("UIStroke")
 	stroke.Thickness = 3
 	stroke.Color = if isGolden then Color3.fromRGB(110, 65, 10) else Color3.fromRGB(50, 30, 80)
@@ -480,7 +487,7 @@ local function decorateRunawayPearl(inst: Instance)
 	hl.Name = "RunawayOutline"
 	hl.FillTransparency = 0.85
 	hl.FillColor = if isGolden then Color3.fromRGB(255, 215, 70) else Color3.fromRGB(160, 235, 255)
-	hl.OutlineColor = if isGolden then Color3.fromRGB(255, 235, 110) else Color3.fromRGB(220, 250, 255)
+	hl.OutlineColor = if isGolden then Color3.fromRGB(255, 170, 30) else Color3.fromRGB(255, 95, 160)
 	hl.OutlineTransparency = 0.2
 	hl.Parent = inst
 
@@ -546,22 +553,11 @@ end
 rebindRunaway()
 player:GetAttributeChangedSignal("PlotName"):Connect(rebindRunaway)
 
-local lastCollectTime = 0
-local collectCombo = 0
-local prevSellLog: number? = nil
 
 Notify.OnClientEvent:Connect(function(kind: string, payload: any)
+	-- collect and sell sounds (with their rising pitch) live in HudController; this is visuals only
 	if kind == "collect" then
 		local now = os.clock()
-		if now - lastCollectTime <= 1.5 then
-			collectCombo += 1
-		else
-			collectCombo = 0
-		end
-		lastCollectTime = now
-		local pitch = math.min(0.95 + collectCombo * 0.06, 1.65)
-		playSfx(GameConfig.Sfx.Coin, pitch, 0.32)
-
 		if type(payload) ~= "table" or type(payload.fx) ~= "table" or lowFx() then
 			return
 		end
@@ -596,17 +592,6 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 			return
 		end
 		local curLog = math.log10(math.max(1, payload))
-		local pitch: number
-		if prevSellLog == nil then
-			pitch = math.clamp(0.95 + curLog * 0.05, 0.9, 1.4)
-			prevSellLog = curLog
-		else
-			local delta = curLog - prevSellLog
-			pitch = math.clamp(1.05 + delta * 0.18 + math.min(curLog, 6) * 0.03, 0.9, 1.4)
-			prevSellLog = prevSellLog * 0.7 + curLog * 0.3
-		end
-		playSfx(GameConfig.Sfx.Sell, pitch, 0.65)
-
 		if lowFx() then
 			return
 		end

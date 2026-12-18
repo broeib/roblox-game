@@ -501,7 +501,8 @@ do
 		end
 		if nextLocked then
 			local travelName = nextLocked.Travel or string.upper(nextLocked.Id)
-			addTpButton(nextLocked.Id, string.format("🔒 %s · R%d", travelName, nextLocked.RequiredRebirths), Color3.fromRGB(95, 90, 110), 112, true)
+			local tag = if rebirths >= nextLocked.RequiredRebirths then "GATE" else "R" .. nextLocked.RequiredRebirths
+			addTpButton(nextLocked.Id, string.format("🔒 %s · %s", travelName, tag), Color3.fromRGB(95, 90, 110), 112, true)
 		end
 		tpBar.Size = UDim2.fromOffset(totalW + math.max(0, count - 1) * 6 + 16, 42)
 	end
@@ -3236,7 +3237,11 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		bump(pearlIcon, 1.25)
 		if not collectPending then
 			collectPending = true
-			sfx("Coin", 1 + math.random() * 0.2)
+			-- pitch climbs while pickups keep coming, then resets after a pause
+			local now = os.clock()
+			Extra.collectCombo = if now - (Extra.lastCollect or 0) <= 1.5 then (Extra.collectCombo or 0) + 1 else 0
+			Extra.lastCollect = now
+			sfx("Coin", math.min(0.95 + Extra.collectCombo * 0.07, 1.6))
 			task.delay(0.6, function()
 				collectPending = false
 				if collectAcc >= 1 then
@@ -3246,7 +3251,11 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 			end)
 		end
 	elseif kind == "sell" then
-		sfx("Sell")
+		-- a bigger sale than usual rings higher
+		local curLog = math.log10(math.max(1, tonumber(payload) or 1))
+		local prev = Extra.sellLog or curLog
+		sfx("Sell", math.clamp(1.05 + (curLog - prev) * 0.2, 0.9, 1.4))
+		Extra.sellLog = prev * 0.7 + curLog * 0.3
 		floatText("+" .. abbreviate(payload) .. " coins", GOLD)
 		burstInto(coinIcon, GOLD, math.clamp(math.floor(math.log10(math.max(payload, 1)) * 3), 4, 12))
 	elseif kind == "quest" then
@@ -3323,7 +3332,14 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 			end
 		end
 		Extra.landmarkBody.Text = #lines > 0 and table.concat(lines, "\n\n") or "A new Landmark appeared on your Plot!"
-		showModal(Extra.landmarkModal)
+		-- never replace another open panel (welcome back on join); show it once that one closes
+		task.spawn(function()
+			while openModal and openModal ~= Extra.landmarkModal do
+				modalClosed.Event:Wait()
+				task.wait(0.3)
+			end
+			showModal(Extra.landmarkModal)
+		end)
 	elseif kind == "mergeChain" then
 		local p = type(payload) == "table" and payload or {}
 		local steps = tonumber(p.steps) or 1

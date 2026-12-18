@@ -48,9 +48,9 @@ local function buildFountain(m: Model, o: CFrame)
 	local cream = Color3.fromRGB(255, 238, 242)
 	local rose = Color3.fromRGB(255, 175, 200)
 	local water = Color3.fromRGB(95, 195, 255)
-	disc(m, "Basin", o, 0.8, 1.6, 8.4, cream, Enum.Material.Marble)
-	disc(m, "Rim", o, 1.65, 0.4, 8.9, rose)
-	local pool = disc(m, "Water", o, 1.5, 0.2, 7.6, water)
+	disc(m, "Basin", o, 0.8, 1.6, 7.4, cream, Enum.Material.Marble)
+	disc(m, "Rim", o, 1.65, 0.4, 7.9, rose)
+	local pool = disc(m, "Water", o, 1.5, 0.2, 6.6, water)
 	pool.Transparency = 0.1
 	pool.Reflectance = 0.25
 	part(m, "Pillar", Enum.PartType.Cylinder, Vector3.new(3.4, 1.5, 1.5), o * CFrame.new(0, 3.2, 0) * UP, cream, Enum.Material.Marble)
@@ -79,8 +79,8 @@ local function buildFountain(m: Model, o: CFrame)
 	local _, fsize = frog:GetBoundingBox()
 	for i = 1, 5 do
 		local a = i * math.pi * 2 / 5 + 0.4
-		local pos = CFrame.new(math.cos(a) * 2.9, 0, math.sin(a) * 2.9)
-		disc(m, "LilyPad", o * pos, 1.65, 0.12, 1.7, Color3.fromRGB(120, 205, 110))
+		local pos = CFrame.new(math.cos(a) * 2.5, 0, math.sin(a) * 2.5)
+		disc(m, "LilyPad", o * pos, 1.65, 0.12, 1.4, Color3.fromRGB(120, 205, 110))
 		part(m, "LilyFlower", Enum.PartType.Ball, Vector3.new(0.6, 0.6, 0.6), o * pos * CFrame.new(0, 1.9, 0), if i % 2 == 0 then Color3.fromRGB(255, 160, 200) else Color3.fromRGB(255, 235, 140))
 	end
 	local anchor = part(m, "SpoutAnchor", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), o * CFrame.new(0, 5.35 + fsize.Y * 0.95, 0), cream)
@@ -112,9 +112,9 @@ local function buildLanterns(m: Model, o: CFrame)
 		part(m, "Stone", Enum.PartType.Ball, Vector3.new(s, s, s), o * CFrame.new(math.cos(a) * 3.8, 0.25, math.sin(a) * 3.8), Color3.fromRGB(190, 180, 205))
 	end
 	local warm = Color3.fromRGB(255, 190, 110)
-	for i = 1, 4 do
-		local a = i * math.pi / 2 + math.pi / 4
-		local base = o * CFrame.new(math.cos(a) * 4.6, 0, math.sin(a) * 4.6)
+	-- three lanterns: both sides and the side facing the frogs; none against the back fence
+	for _, a in { 0, -math.pi / 2, math.pi } do
+		local base = o * CFrame.new(math.cos(a) * 4.2, 0, math.sin(a) * 4.2)
 		part(m, "Post", Enum.PartType.Cylinder, Vector3.new(4.2, 0.4, 0.4), base * CFrame.new(0, 2.1, 0) * UP, Color3.fromRGB(120, 85, 65))
 		local lamp = part(m, "Lantern", Enum.PartType.Block, Vector3.new(0.95, 1.15, 0.95), base * CFrame.new(0, 4.6, 0), warm, Enum.Material.Neon)
 		light(lamp, warm, 12, 1.2)

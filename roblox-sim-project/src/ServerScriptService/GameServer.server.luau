@@ -89,7 +89,6 @@ local function startGameplay(player: Player)
 	GameService.Sync(player)
 	PlotService.RenderUnits(player, data.Units)
 	PlotService.RenderSanctuary(player, data.Sanctuary or {}, GameConfig.SanctuarySlots(data.Rebirths or 0))
-	GameService.RefreshLandmarks(player)
 	RunawayService.Start(player, data.Rebirths or 0)
 	ready[player] = true
 	player:SetAttribute("Ready", true)
@@ -97,6 +96,8 @@ local function startGameplay(player: Player)
 	GameService.ApplyCharacter(player)
 	GameService.StartSession(player)
 	GameService.GrantOffline(player)
+	-- after the welcome-back panel, so a retroactive "Your pond grew!" queues behind it
+	GameService.RefreshLandmarks(player)
 	GameService.CheckTutorial(player)
 end
 
@@ -298,7 +299,8 @@ TeleportRemote.OnServerEvent:Connect(function(player, dest)
 	if dest == "Plot" then
 		teleportToPlot(player)
 	elseif dest == "Sell" then
-		char:PivotTo(CFrame.new(sellZone.Position + Vector3.new(0, 3, 10), sellZone.Position))
+		-- land inside the sell radius so the travel button actually sells (it used to stop 10 studs out)
+		char:PivotTo(CFrame.new(sellZone.Position + Vector3.new(0, 3, GameConfig.SellRadius - 1.5), sellZone.Position))
 	else
 		local area = GameConfig.AreaById(dest)
 		local data = DataService.Get(player)
@@ -306,7 +308,13 @@ TeleportRemote.OnServerEvent:Connect(function(player, dest)
 			if GameService.AreaUnlocked(data, area.Id) then
 				char:PivotTo(CFrame.new(area.Center + Vector3.new(0, 5, -18), area.Center))
 			else
-				Notify:FireClient(player, "error", "Open the " .. area.Name .. " gate first!")
+				-- the travel bar teases the next locked Area: take the player to its gate
+				char:PivotTo(gateSpot(area))
+				if (data.Rebirths or 0) < (area.RequiredRebirths or 0) then
+					Notify:FireClient(player, "error", area.Name .. " opens at Rebirth " .. area.RequiredRebirths .. "!")
+				else
+					Notify:FireClient(player, "info", "Open the " .. area.Name .. " gate to go in!")
+				end
 			end
 		end
 	end
