@@ -2401,6 +2401,7 @@ do
 		end
 	end)
 	player:GetAttributeChangedSignal("GiftsClaimed"):Connect(refreshGifts)
+	player:GetAttributeChangedSignal("GiftStart"):Connect(refreshGifts)
 	giftsBtn.Activated:Connect(function()
 		refreshGifts()
 		toggleModal(gifts)
@@ -2683,13 +2684,20 @@ do
 			landmarkByRebirth[lm.Rebirth] = lm
 		end
 
-		local function rebuildRebirthRoad()
+		local builtForRebirths: number? = nil
+		-- snap = jump the list to the NEXT row (only when opening); otherwise keep the player's scroll
+		local function rebuildRebirthRoad(snap: boolean?)
+			local current = player:GetAttribute("Rebirths") or 0
+			if not snap and builtForRebirths == current then
+				return -- nothing on the road changed; rebuilding every HUD tick fought the player's scrolling
+			end
+			builtForRebirths = current
+			local keepScroll = roadScroll.CanvasPosition
 			for _, ch in roadScroll:GetChildren() do
 				if ch:IsA("GuiObject") then
 					ch:Destroy()
 				end
 			end
-			local current = player:GetAttribute("Rebirths") or 0
 			local nextLandmark: any = nil
 			for _, lm in GameConfig.Landmarks do
 				if lm.Rebirth > current and (not nextLandmark or lm.Rebirth < nextLandmark.Rebirth) then
@@ -2810,7 +2818,7 @@ do
 				yCursor += rowH + pad
 			end
 			roadScroll.CanvasSize = UDim2.fromOffset(0, math.max(0, yCursor))
-			roadScroll.CanvasPosition = Vector2.new(0, math.max(0, nextRowY - 8))
+			roadScroll.CanvasPosition = if snap then Vector2.new(0, math.max(0, nextRowY - 8)) else keepScroll
 			-- one text size per role, so short entries don't balloon next to long ones
 			for _, d in roadScroll:GetDescendants() do
 				if d:IsA("TextLabel") and d.TextScaled and not d:FindFirstChildOfClass("UITextSizeConstraint") then
@@ -2823,7 +2831,7 @@ do
 		Extra.rebuildRebirthRoad = rebuildRebirthRoad
 
 		local function openRebirthRoad()
-			rebuildRebirthRoad()
+			rebuildRebirthRoad(true)
 			showModal(roadModal)
 		end
 		Extra.openRebirthRoad = openRebirthRoad

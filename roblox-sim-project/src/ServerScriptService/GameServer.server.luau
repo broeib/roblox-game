@@ -555,12 +555,13 @@ RunService.Heartbeat:Connect(function(dt)
 	if accum < 0.2 then
 		return
 	end
+	local step = accum -- real elapsed time; a fixed 0.2 drifted behind the client's gift countdown
 	accum = 0
 	local ev = GameService.ActiveWorldEvent
 	PlotService.TickDrops(os.clock(), ev and ev.DropMult or 1)
 	local sellPos = sellZone.Position
 	for player in ready do
-		GameService.TickPlaytime(player, 0.2)
+		GameService.TickPlaytime(player, step)
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local autoCollect = player:GetAttribute("AutoCollect") == true

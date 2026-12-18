@@ -1196,7 +1196,12 @@ function GameService.ClaimGift(player: Player, index: any): boolean
 	end
 	ensureGiftDay(data)
 	local k = tostring(i)
-	if data.GiftsClaimed[k] or (data.GiftPlaySeconds or 0) < gift.Minutes * 60 then
+	if data.GiftsClaimed[k] then
+		return false
+	end
+	if (data.GiftPlaySeconds or 0) < gift.Minutes * 60 then
+		-- client clock ran ahead: re-anchor its countdown so the tile shows the real time left
+		player:SetAttribute("GiftStart", os.time() - math.floor(data.GiftPlaySeconds or 0))
 		return false
 	end
 	data.GiftsClaimed[k] = true
