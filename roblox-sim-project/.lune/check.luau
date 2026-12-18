@@ -8,6 +8,7 @@
 --   lune run check -- --code-only   -- skip the map comparison
 local fs = require("@lune/fs")
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 local Place = require("./lib/place")
 
 Place.requireProjectRoot()
@@ -34,7 +35,7 @@ if not args["code-only"] then
 	if not fs.isFile(Place.MAP_PATH) then
 		problems += 1
 		print(`MAP MISSING: {Place.MAP_PATH} does not exist. Run \`lune run pull\`.`)
-	elseif Place.mapBytes(live) ~= fs.readFile(Place.MAP_PATH) then
+	elseif not Place.sameMap(live, roblox.deserializePlace(fs.readFile(Place.MAP_PATH))) then
 		problems += 1
 		print(`MAP DRIFT: the world in {label} differs from {Place.MAP_PATH}.`)
 		print("  Fix: `lune run pull` and commit place/Map.rbxl (or revert the Studio edit).")

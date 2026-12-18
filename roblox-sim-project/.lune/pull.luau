@@ -8,6 +8,7 @@
 --                                     Only for recovering edits someone made in Studio
 --                                     instead of the repo; normally code flows repo -> Studio.
 local fs = require("@lune/fs")
+local roblox = require("@lune/roblox")
 local Place = require("./lib/place")
 
 Place.requireProjectRoot()
@@ -40,8 +41,13 @@ for _, u in unsupported do
 	print("warning: non-script instance inside a code folder (Rojo would delete it): " .. u)
 end
 
-local bytes = Place.mapBytes(live)
-local old = if fs.isFile(Place.MAP_PATH) then fs.readFile(Place.MAP_PATH) else nil
-fs.writeDir("place")
-fs.writeFile(Place.MAP_PATH, bytes)
-print(if old == bytes then `Map unchanged ({label}).` else `Wrote {Place.MAP_PATH} from {label} ({#bytes} bytes). Commit it.`)
+-- only rewrite the snapshot when the map really changed, so saves that just reshuffle
+-- engine UniqueIds don't produce a new binary to commit
+if fs.isFile(Place.MAP_PATH) and Place.sameMap(live, roblox.deserializePlace(fs.readFile(Place.MAP_PATH))) then
+	print(`Map unchanged ({label}).`)
+else
+	local bytes = Place.mapBytes(live)
+	fs.writeDir("place")
+	fs.writeFile(Place.MAP_PATH, bytes)
+	print(`Wrote {Place.MAP_PATH} from {label} ({#bytes} bytes). Commit it.`)
+end
