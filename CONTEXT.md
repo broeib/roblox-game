@@ -41,7 +41,7 @@ A coin purchase that hatches a Frog (or up to 3/8 with Multi-Hatch).
 _Avoid_: Crate, spin, chest, roll
 
 **Egg Family**:
-A themed lineage of Frogs (Frog, Golden, Marsh, Cosmic, Moon, Rainbow, Petal, Coral, Aurora) with its own value multiplier, visual identity, and unlock gate.
+A themed lineage of Frogs (Frog, Golden, Marsh, Cosmic, Moon, Rainbow, Petal, Coral, Aurora, Honey, Mist, Star) with its own value multiplier, visual identity, and unlock gate.
 _Avoid_: Egg Type, Egg Tier
 
 **Hatch**:
@@ -95,11 +95,11 @@ A server-wide announcement that a player rolled a Secret, a Crystal, or a Glitch
 _Avoid_: Jackpot call, global chat spam
 
 **Area**:
-An unlockable pond island beyond the Hub (Lily Marsh, Moonlit Lagoon, Petal Grove, Coral Shelf, Aurora Reach) with its own Egg Family, atmosphere, local Sell Ring bonus, and World Event.
+An unlockable pond island beyond the Hub (Lily Marsh, Moonlit Lagoon, Petal Grove, Coral Shelf, Aurora Reach, Honey Hollow, Mist Atoll, Starfruit Grove) with its own Egg Family, atmosphere, local Sell Ring bonus, and World Event.
 _Avoid_: Zone, Biome, World
 
 **World Event**:
-A timed server-wide event in the Hub or an Area (Golden Rain, Firefly Swarm, Lunar Eclipse, Petal Drift, High Tide, Aurora Veil) that temporarily boosts drop speed, Pearl value, or Mutation odds, or spawns bonus catchable Pearls.
+A timed server-wide event in the Hub or an Area (Golden Rain, Firefly Swarm, Lunar Eclipse, Petal Drift, High Tide, Aurora Veil, Honey Drip, Mist Shroud, Starfall) that temporarily boosts drop speed, Pearl value, or Mutation odds, or spawns bonus catchable Pearls.
 _Avoid_: Weather, Raid, Mini-event
 
 ### Trading

@@ -822,7 +822,7 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 		-- index discovery (hatched codes + anything created by merges)
 		local newCodes = {}
 		local function discover(c: number)
-			for _, k in { c, c % 100 } do -- a mutated frog also counts for its base Index entry
+			for _, k in { c, GameConfig.BaseCode(c) } do -- a mutated frog also counts for its base Index entry
 				if not data.Index[tostring(k)] then
 					data.Index[tostring(k)] = true
 					if k == c then

@@ -79,6 +79,9 @@ local EGG_BUTTON_COLORS = {
 	Color3.fromRGB(255, 150, 190),
 	Color3.fromRGB(255, 110, 100),
 	Color3.fromRGB(130, 210, 255),
+	Color3.fromRGB(255, 180, 60),
+	Color3.fromRGB(190, 180, 220),
+	Color3.fromRGB(170, 210, 70),
 }
 
 ---------------------------------------------------------------- helpers

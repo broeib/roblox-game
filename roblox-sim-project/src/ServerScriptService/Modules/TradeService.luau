@@ -177,7 +177,7 @@ local function execute(t: Trade)
 			if egg and not GameService.EggAvailable(d, egg) then
 				return -- ADR-0002: soft-capped traded frog doesn't grant Index bonus until Egg Family is unlocked
 			end
-			for _, k in { c, c % 100 } do -- mutated frogs also fill their base Index entry
+			for _, k in { c, GameConfig.BaseCode(c) } do -- mutated frogs also fill their base Index entry
 				if not d.Index[tostring(k)] then
 					d.Index[tostring(k)] = true
 					if k == c then

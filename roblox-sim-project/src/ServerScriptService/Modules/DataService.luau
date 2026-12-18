@@ -100,11 +100,11 @@ local function reconcile(data: any)
 	end
 	for _, u in data.Units do
 		data.Index[tostring(u)] = true
-		data.Index[tostring(u % 100)] = true -- base entry for mutated frogs
+		data.Index[tostring(GameConfig.BaseCode(u))] = true
 	end
 	for _, u in data.Sanctuary do
 		data.Index[tostring(u)] = true
-		data.Index[tostring(u % 100)] = true
+		data.Index[tostring(GameConfig.BaseCode(u))] = true
 	end
 	if data.Version < 2 and data.TotalHatched > 0 then
 		data.Tutorial = math.max(data.Tutorial, data.Rebirths > 0 and #GameConfig.Tutorial + 1 or 4)
