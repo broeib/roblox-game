@@ -1217,23 +1217,12 @@ overlay.Text = ""
 overlay.AutoButtonColor = false
 overlay.Size = UDim2.fromScale(1, 1)
 overlay.Position = UDim2.fromOffset(0, 0)
-overlay.BackgroundColor3 = Color3.fromRGB(20, 10, 30)
-overlay.BackgroundTransparency = 0.35
+-- transparent: the dim lives on a 3D backdrop (see hatch stage below) so the frog can sit in front of it
+overlay.BackgroundTransparency = 1
 overlay.BorderSizePixel = 0 -- default 1px border drew a seam under the inset fill
 overlay.Visible = false
 overlay.ZIndex = 30
 overlay.Parent = gui
--- extend the dim backdrop up through the top-bar safe inset so there is no bright strip
-local overlayTop = Instance.new("Frame")
-overlayTop.Name = "InsetFill"
-overlayTop.Position = UDim2.fromOffset(0, -300)
-overlayTop.Size = UDim2.new(1, 0, 0, 300)
-overlayTop.BackgroundColor3 = overlay.BackgroundColor3
-overlayTop.BackgroundTransparency = overlay.BackgroundTransparency
-overlayTop.BorderSizePixel = 0
-overlayTop.ZIndex = 30
-overlayTop.Parent = overlay
-
 local rays: { Frame } = {}
 for i = 1, 12 do
 	local r = Instance.new("Frame")
@@ -1258,20 +1247,60 @@ for i = 1, 12 do
 	rays[i] = r
 end
 
-local vp = Instance.new("ViewportFrame")
-vp.AnchorPoint = Vector2.new(0.5, 0.5)
-vp.Position = UDim2.fromScale(0.5, 0.45)
-vp.Size = UDim2.fromOffset(340, 340)
-vp.BackgroundTransparency = 1
-vp.ZIndex = 31
-vp.Ambient = Color3.fromRGB(210, 210, 210)
-vp.LightColor = Color3.fromRGB(255, 250, 240)
-vp.LightDirection = Vector3.new(-1, -1.4, 1)
-vp.Parent = overlay
-local vpCam = Instance.new("Camera")
-vpCam.FieldOfView = 40
-vpCam.Parent = vp
-vp.CurrentCamera = vpCam
+-- Hatch stage: the revealed frog renders in the real 3D scene, a few studs in front of the camera,
+-- instead of in a ViewportFrame. ViewportFrames render below screen resolution with flat lighting and
+-- skip Highlights (the variant tints), so the frog looked blurry and washed out. A backdrop part just
+-- behind the frog carries the dim + rays on a SurfaceGui, so the world is dimmed but the frog is not.
+-- (kept in one table: this script is near Luau's 200-locals limit)
+local stage = {
+	FROG_DIST = 3.5, -- studs from camera; close enough that the character/world sits behind it
+	BACK_DIST = 6,
+	MARGIN = 1.2, -- backdrop overscan so its edges never show
+	FROG_PX = 205, -- on-screen size (px) of the frog's largest dimension
+	STEP = "MochiHatchStage",
+	model = nil :: Model?,
+	offset = CFrame.identity, -- model pivot relative to its bounding-box center, at pop = 1
+	baseScale = 1, -- model scale that makes it FROG_PX big at pop = 1
+	pop = Instance.new("NumberValue"), -- tweened 0.3 -> 1 for the reveal pop
+	appliedPop = 1,
+}
+stage.pop.Value = 1
+
+local revealAnchor = Instance.new("Frame") -- invisible; marks where on screen the frog goes
+revealAnchor.Name = "RevealAnchor"
+revealAnchor.AnchorPoint = Vector2.new(0.5, 0.5)
+revealAnchor.Position = UDim2.fromScale(0.5, 0.45)
+revealAnchor.Size = UDim2.fromOffset(340, 340)
+revealAnchor.BackgroundTransparency = 1
+revealAnchor.Parent = overlay
+
+local stagePart = Instance.new("Part")
+stagePart.Name = "HatchBackdrop"
+stagePart.Anchored = true
+stagePart.CanCollide = false
+stagePart.CanQuery = false
+stagePart.CanTouch = false
+stagePart.CastShadow = false
+stagePart.Transparency = 1
+stagePart.Size = Vector3.new(1, 1, 0.05)
+local stageGui = Instance.new("SurfaceGui")
+stageGui.Face = Enum.NormalId.Back -- the part is oriented like the camera, so its Back face looks at it
+stageGui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+stageGui.LightInfluence = 0
+stageGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+stageGui.Parent = stagePart
+do
+	local dim = Instance.new("Frame")
+	dim.Name = "Dim"
+	dim.Size = UDim2.fromScale(1, 1)
+	dim.BackgroundColor3 = Color3.fromRGB(20, 10, 30)
+	dim.BackgroundTransparency = 0.35
+	dim.BorderSizePixel = 0
+	dim.Parent = stageGui
+end
+for _, r in rays do
+	r.Parent = stageGui
+end
 
 local eggFrame = Instance.new("Frame")
 eggFrame.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -1322,21 +1351,68 @@ local resultSub = label(overlay, { Name = "Sub", AnchorPoint = Vector2.new(0.5, 
 local tapHint = label(overlay, { Name = "Tap", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.68, 112), Size = UDim2.fromOffset(300, 24), Text = "tap to continue", TextTransparency = 0.3, ZIndex = 34, Visible = false })
 
 local hatching = false
-local vpModel: Model? = nil
-local vpBase: CFrame = CFrame.identity
 local raysOn = false
 local skipRequested = false
 overlay.Activated:Connect(function()
 	skipRequested = true
 end)
 
-local function clearViewport()
-	for _, c in vp:GetChildren() do
-		if c ~= vpCam then
-			c:Destroy()
-		end
+-- world-space size of one screen pixel at distance d from the camera
+function stage.pxSize(cam: Camera, d: number): number
+	return 2 * d * math.tan(math.rad(cam.FieldOfView) / 2) / math.max(1, cam.ViewportSize.Y)
+end
+
+function stage.update()
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
 	end
-	vpModel = nil
+	local camCF = cam.CFrame
+	local vs = cam.ViewportSize
+	-- backdrop fills the view (with overscan) just behind the frog
+	local h = 2 * stage.BACK_DIST * math.tan(math.rad(cam.FieldOfView) / 2) * stage.MARGIN
+	stagePart.Size = Vector3.new(h * vs.X / math.max(1, vs.Y), h, 0.05)
+	stagePart.CFrame = camCF * CFrame.new(0, 0, -stage.BACK_DIST)
+	stageGui.CanvasSize = vs * stage.MARGIN
+	-- frog sits on the camera ray through the GUI anchor, so it lines up with the title/badge
+	local c = revealAnchor.AbsolutePosition + revealAnchor.AbsoluteSize / 2
+	local ray = cam:ScreenPointToRay(c.X, c.Y)
+	local pos = ray.Origin + ray.Direction * stage.FROG_DIST
+	local vp = cam:WorldToViewportPoint(pos)
+	local pad = vs * (stage.MARGIN - 1) / 2
+	for _, r in rays do
+		r.Position = UDim2.fromOffset(vp.X + pad.X, vp.Y + pad.Y)
+	end
+	local model = stage.model
+	if model then
+		if stage.appliedPop ~= stage.pop.Value then
+			stage.appliedPop = stage.pop.Value
+			model:ScaleTo(stage.baseScale * math.max(0.05, stage.appliedPop))
+		end
+		local wobble = math.sin(os.clock() * 1.6) * 0.35
+		local face = CFrame.lookAt(pos, camCF.Position + camCF.UpVector * 0.4) * CFrame.Angles(0, wobble, 0)
+		model:PivotTo(face * (stage.offset - stage.offset.Position + stage.offset.Position * stage.appliedPop))
+	end
+end
+
+function stage.show()
+	stagePart.Parent = workspace.CurrentCamera
+	RunService:UnbindFromRenderStep(stage.STEP)
+	RunService:BindToRenderStep(stage.STEP, Enum.RenderPriority.Camera.Value + 1, stage.update)
+	stage.update()
+end
+
+function stage.clear()
+	if stage.model then
+		stage.model:Destroy()
+		stage.model = nil
+	end
+end
+
+function stage.hide()
+	stage.clear()
+	RunService:UnbindFromRenderStep(stage.STEP)
+	stagePart.Parent = nil
 end
 
 local function waitOrSkip(t: number)
@@ -1361,7 +1437,8 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 		r.Visible = false
 	end
 	raysOn = false
-	clearViewport()
+	stage.clear()
+	stage.show()
 	resultTitle.Text = ""
 	resultSub.Text = ""
 	-- egg look per family (distinct colors for all 6 egg families)
@@ -1413,22 +1490,31 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 	flash.BackgroundTransparency = 0
 	TweenService:Create(flash, TweenInfo.new(fastHatch and 0.22 or 0.45), { BackgroundTransparency = 1 }):Play()
 	eggFrame.Visible = false
-	-- reveal (strip BillboardGui/Particles/Lights inside ViewportFrame)
+	-- reveal: build the frog and place it on the 3D stage in front of the camera
 	local model = UnitVisuals.Build(code)
 	for _, d in model:GetDescendants() do
-		if d:IsA("BillboardGui") or d:IsA("ParticleEmitter") or d:IsA("PointLight") then
+		if d:IsA("BillboardGui") or d:IsA("PointLight") then
 			d:Destroy()
+		elseif d:IsA("ParticleEmitter") then
+			d.LockedToPart = true -- the frog follows the camera; keep its sparkles with it
+		elseif d:IsA("BasePart") then
+			d.CastShadow = false
 		end
 	end
 	local cf, size = model:GetBoundingBox()
-	model.Parent = vp
-	vpModel = model
-	vpBase = model:GetPivot()
-	local dist = math.max(size.X, size.Y, size.Z) * 2.3
-	vpCam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, size.Y * 0.18, -dist), cf.Position)
-	local vs = scaleOf(vp)
-	vs.Scale = 0.3
-	TweenService:Create(vs, TweenInfo.new(fastHatch and 0.2 or 0.4, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	local cam = workspace.CurrentCamera
+	local targetSize = stage.FROG_PX * stage.pxSize(cam, stage.FROG_DIST)
+	stage.baseScale = model:GetScale() * targetSize / math.max(size.X, size.Y, size.Z)
+	model:ScaleTo(stage.baseScale)
+	cf = model:GetBoundingBox()
+	stage.offset = cf:ToObjectSpace(model:GetPivot())
+	stage.pop.Value = 0.3
+	stage.appliedPop = 1 -- forces a ScaleTo on the next stage update
+	model.Name = "HatchReveal"
+	model.Parent = stagePart.Parent
+	stage.model = model
+	stage.update()
+	TweenService:Create(stage.pop, TweenInfo.new(fastHatch and 0.2 or 0.4, Enum.EasingStyle.Back), { Value = 1 }):Play()
 	for _, r in rays do
 		r.BackgroundColor3 = rarity.Color
 		r.Visible = tier >= 2
@@ -1476,7 +1562,7 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 	end
 	overlay.Visible = false
 	raysOn = false
-	clearViewport()
+	stage.hide()
 	hatching = false
 	if info.progress then
 		showToast(string.format("%d/3 toward %s", info.progress, GameConfig.UnitName(code + 1)), rarity.Color, 2.4)
@@ -2725,9 +2811,6 @@ RunService.Heartbeat:Connect(function(dt)
 		for i, r in rays do
 			r.Rotation = (i * 15 + t * 25) % 180
 		end
-	end
-	if vpModel then
-		vpModel:PivotTo(vpBase * CFrame.Angles(0, math.sin(t * 1.6) * 0.6, 0))
 	end
 	if freeBtn.Visible then
 		freeGrad.Offset = Vector2.new(math.sin(t * 2) * 0.5, 0)
