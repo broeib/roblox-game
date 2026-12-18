@@ -285,6 +285,12 @@ local function write(player: Player, clearLock: boolean?): boolean
 	return true
 end
 
+-- False for profiles that never persist (Studio fresh profiles, failed loads, locked elsewhere).
+-- Anything that mirrors the profile into another store (leaderboards) must check this first.
+function DataService.CanSave(player: Player): boolean
+	return canSave[player] == true
+end
+
 function DataService.Save(player: Player)
 	write(player)
 end

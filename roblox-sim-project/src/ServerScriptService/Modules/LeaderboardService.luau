@@ -32,7 +32,8 @@ function LeaderboardService.Score(data: any): number
 end
 
 function LeaderboardService.Write(player: Player, data: any)
-	if not store then
+	-- a profile that can't save (Studio QA, locked elsewhere) must not reach the global boards
+	if not store or not DataService.CanSave(player) then
 		return
 	end
 	pcall(function()
