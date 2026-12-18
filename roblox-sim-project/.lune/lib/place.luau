@@ -232,10 +232,27 @@ function M.stripToMap(game: roblox.DataModel)
 	end
 end
 
--- Serialized map bytes, used both for writing place/Map.rbxl and for drift comparison.
+-- Serialized map bytes for writing place/Map.rbxl (call stripToMap first).
 function M.mapBytes(game: roblox.DataModel): string
 	M.stripToMap(game)
 	return roblox.serializePlace(game)
+end
+
+-- What the map *means*, for drift comparison: the stripped place as XML with UniqueId values
+-- removed. Studio regenerates UniqueIds on some engine-owned instances (AvatarSettings rules,
+-- PermissionsService, LuaWebService) on every save, so raw bytes differ even when nothing changed.
+-- Both sides go through one binary save/load first: the binary format snaps near-identity
+-- rotations (e.g. -4e-8 -> 0), so a stored Map.rbxl never byte-matches a fresh download.
+function M.mapFingerprint(game: roblox.DataModel): string
+	M.stripToMap(game)
+	local canonical = roblox.deserializePlace(roblox.serializePlace(game))
+	local xml = roblox.serializePlace(canonical, true)
+	return (string.gsub(xml, "<UniqueId name=\"UniqueId\">%x*</UniqueId>", ""))
+end
+
+-- True when two places have the same map, ignoring code and save-to-save noise.
+function M.sameMap(a: roblox.DataModel, b: roblox.DataModel): boolean
+	return M.mapFingerprint(a) == M.mapFingerprint(b)
 end
 
 -- Moves the Rojo-built code into a map place, producing the full game.

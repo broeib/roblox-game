@@ -37,7 +37,7 @@ local bytes = fs.readFile("build/MochiFrogs.rbxl")
 
 if not args.force then
 	local live = roblox.deserializePlace(Place.download(nil))
-	if Place.mapBytes(live) ~= fs.readFile(Place.MAP_PATH) then
+	if not Place.sameMap(live, roblox.deserializePlace(fs.readFile(Place.MAP_PATH))) then
 		Place.fail("Studio has map edits that are not in place/Map.rbxl. Run `lune run pull`, commit, then publish (or pass --force to discard them).")
 	end
 end
