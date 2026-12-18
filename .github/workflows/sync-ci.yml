@@ -1,0 +1,29 @@
+# Every push and PR: the project must build into a full place (map + src/).
+name: Build place
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    # Self-hosted on the dev Mac: GitHub-hosted runners are blocked by account billing.
+    runs-on: [self-hosted, mochi-mac]
+    defaults:
+      run:
+        working-directory: roblox-sim-project
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rokit tools (rojo, lune)
+        run: |
+          if ! [ -x "$HOME/.rokit/bin/rokit" ]; then
+            curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          fi
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+      - run: rokit install --no-trust-check
+      - run: lune run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MochiFrogs.rbxl
+          path: roblox-sim-project/build/MochiFrogs.rbxl

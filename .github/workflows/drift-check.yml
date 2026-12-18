@@ -1,0 +1,36 @@
+# Fails when the game saved on Roblox differs from main (code in src/ or map in place/Map.rbxl).
+# Needs the ROBLOX_API_KEY repo secret (scope: legacy-asset:manage on this experience).
+name: Roblox drift check
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    # Self-hosted on the dev Mac: GitHub-hosted runners are blocked by account billing.
+    runs-on: [self-hosted, mochi-mac]
+    defaults:
+      run:
+        working-directory: roblox-sim-project
+    env:
+      ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rokit tools (rojo, lune)
+        run: |
+          if ! [ -x "$HOME/.rokit/bin/rokit" ]; then
+            curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          fi
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+      - run: rokit install --no-trust-check
+      - name: Compare Roblox with main
+        run: |
+          if [ -z "$ROBLOX_API_KEY" ]; then
+            echo "::warning::ROBLOX_API_KEY secret is not set; skipping drift check (see docs/SYNC.md)"
+            exit 0
+          fi
+          lune run check

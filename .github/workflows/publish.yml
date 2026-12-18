@@ -1,0 +1,42 @@
+# Manual only: build main and publish it through Open Cloud.
+# Refuses if Studio has unpulled map edits or the place has SurfaceAppearances etc.
+# (which the publish API can't update) unless the matching override is ticked.
+# Needs ROBLOX_API_KEY with universe:publish + legacy-asset:manage.
+name: Publish to Roblox
+
+on:
+  workflow_dispatch:
+    inputs:
+      allow_studio_only_types:
+        description: "Publish even though the place has SurfaceAppearance/etc. (only if none of them changed)"
+        type: boolean
+        default: false
+
+concurrency: publish
+
+jobs:
+  publish:
+    # Self-hosted on the dev Mac: GitHub-hosted runners are blocked by account billing.
+    runs-on: [self-hosted, mochi-mac]
+    environment: production
+    defaults:
+      run:
+        working-directory: roblox-sim-project
+    env:
+      ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rokit tools (rojo, lune)
+        run: |
+          if ! [ -x "$HOME/.rokit/bin/rokit" ]; then
+            curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          fi
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+      - run: rokit install --no-trust-check
+      - name: Publish
+        run: |
+          if [ "${{ inputs.allow_studio_only_types }}" = "true" ]; then
+            lune run publish -- --confirm --allow-studio-only-types
+          else
+            lune run publish -- --confirm
+          fi

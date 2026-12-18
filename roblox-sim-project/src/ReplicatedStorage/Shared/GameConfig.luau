@@ -575,16 +575,40 @@ GameConfig.PlaytimeGifts = {
 }
 GameConfig.GiftCoinFloor = 60 -- x rebirth multiplier
 
--- Background music loop (Lyria)
-GameConfig.MusicAsset = "rbxassetid://128993643128316"
+-- Background music playlists (4 procedural MIDI tracks per area, auto-rotating)
+GameConfig.MusicAsset = "rbxassetid://71419103793109"
+GameConfig.AreaMusic = {
+	Default = {
+		"rbxassetid://71419103793109",  -- Lily Pad Hop (F Major, 112 BPM)
+		"rbxassetid://72487735295345",  -- Sunny Meadow Stroll (G Major, 118 BPM)
+		"rbxassetid://135632278640330", -- Mochi Picnic (C Major, 124 BPM)
+		"rbxassetid://99066341779634",  -- Clover Breeze (D Major, 106 BPM)
+	},
+	Marsh = {
+		"rbxassetid://114155615706832", -- Mossy Grove (D Dorian, 98 BPM)
+		"rbxassetid://80720380336076",  -- Firefly Bog (A Dorian, 92 BPM)
+		"rbxassetid://74643342801476",  -- Lantern Swamp (E Dorian, 104 BPM)
+		"rbxassetid://114355693242615", -- Dewdrop Hollow (G Dorian, 86 BPM)
+	},
+	Lagoon = {
+		"rbxassetid://135067030674616", -- Moonlit Pond (Ab Major, 88 BPM)
+		"rbxassetid://99390801161286",  -- Starlight Drift (Eb Major 3/4 Waltz, 84 BPM)
+		"rbxassetid://116303180147658", -- Aurora Tide (Db Major, 92 BPM)
+		"rbxassetid://86086488219316",  -- Midnight Lotus (Bb Major Nocturne, 78 BPM)
+	},
+}
 GameConfig.MusicVolume = 0.3
 
--- SFX (free Creator Store audio)
+-- SFX & musical fanfare stingers
 GameConfig.Sfx = {
 	Coin = "rbxassetid://4612375051",
 	Sell = "rbxassetid://4612374393",
 	EggCrack = "rbxassetid://9113959343",
 	MergePop = "rbxassetid://109359226723492",
+	RareHatch = "rbxassetid://136694233670683",
+	MythicHatch = "rbxassetid://78616955116124",
+	Rebirth = "rbxassetid://99771631501066",
+	Reward = "rbxassetid://120108287482291",
 }
 
 return GameConfig

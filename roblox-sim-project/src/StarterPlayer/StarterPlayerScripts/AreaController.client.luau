@@ -34,7 +34,6 @@ local function capture(): Mood
 		AtmHaze = atmosphere and atmosphere.Haze,
 		Tint = grade and grade.TintColor,
 		Water = terrain.WaterColor,
-		MusicSpeed = 1,
 	}
 end
 local DEFAULT = capture()
@@ -47,7 +46,6 @@ local MOODS: { [string]: Mood } = {
 		AtmHaze = 1.6,
 		Tint = Color3.fromRGB(242, 255, 236),
 		Water = Color3.fromRGB(70, 160, 140),
-		MusicSpeed = 0.97,
 	},
 	Petal = {
 		AtmColor = Color3.fromRGB(255, 210, 225),
@@ -56,7 +54,6 @@ local MOODS: { [string]: Mood } = {
 		AtmHaze = 1.4,
 		Tint = Color3.fromRGB(255, 236, 244),
 		Water = Color3.fromRGB(120, 190, 175),
-		MusicSpeed = 1.03,
 	},
 	Coral = {
 		ClockTime = 16.2,
@@ -69,7 +66,6 @@ local MOODS: { [string]: Mood } = {
 		AtmHaze = 1.1,
 		Tint = Color3.fromRGB(255, 230, 220),
 		Water = Color3.fromRGB(40, 140, 160),
-		MusicSpeed = 0.94,
 	},
 	Aurora = {
 		ClockTime = 2.2,
@@ -82,7 +78,6 @@ local MOODS: { [string]: Mood } = {
 		AtmHaze = 1.5,
 		Tint = Color3.fromRGB(220, 245, 255),
 		Water = Color3.fromRGB(20, 50, 90),
-		MusicSpeed = 0.86,
 	},
 	Lagoon = {
 		ClockTime = 0.3,
@@ -95,14 +90,54 @@ local MOODS: { [string]: Mood } = {
 		AtmHaze = 1,
 		Tint = Color3.fromRGB(225, 228, 255),
 		Water = Color3.fromRGB(30, 55, 115),
-		MusicSpeed = 0.9,
 	},
 }
 
 local moodTweens: { Tween } = {}
-local function music(): AudioPlayer?
+local function musicFolder(): Folder?
 	local f = SoundService:FindFirstChild("MochiSfx")
-	return f and f:FindFirstChild("Music") :: AudioPlayer?
+	return f and f:FindFirstChild("Music") :: Folder?
+end
+local areaTrackCursor: { [string]: number } = {}
+local function crossfadeMusic(areaId: string, info: TweenInfo)
+	local mf = musicFolder()
+	if not mf then
+		return
+	end
+	local targetArea = if mf:FindFirstChild(areaId .. "_1") then areaId else "Default"
+	if mf:GetAttribute("ActiveArea") == targetArea then
+		return
+	end
+	local tracks: { AudioPlayer } = {}
+	for _, child in mf:GetChildren() do
+		if child:IsA("AudioPlayer") and string.sub(child.Name, 1, #targetArea + 1) == targetArea .. "_" then
+			table.insert(tracks, child)
+		end
+	end
+	if #tracks == 0 then
+		return
+	end
+	table.sort(tracks, function(a, b)
+		return a.Name < b.Name
+	end)
+	local nextIdx = ((areaTrackCursor[targetArea] or 0) % #tracks) + 1
+	areaTrackCursor[targetArea] = nextIdx
+	local targetTrackName = tracks[nextIdx].Name
+	mf:SetAttribute("ActiveArea", targetArea)
+	mf:SetAttribute("ActiveTrack", targetTrackName)
+	for _, child in mf:GetChildren() do
+		if child:IsA("AudioPlayer") then
+			local isTarget = child.Name == targetTrackName
+			if isTarget then
+				if not child.IsPlaying then
+					child:Play()
+				end
+			end
+			local t = TweenService:Create(child, info, { Volume = if isTarget then GameConfig.MusicVolume else 0 })
+			t:Play()
+			table.insert(moodTweens, t)
+		end
+	end
 end
 local function applyMood(id: string)
 	for _, t in moodTweens do
@@ -134,7 +169,7 @@ local function applyMood(id: string)
 		tw(grade, { TintColor = target.Tint })
 	end
 	tw(terrain, { WaterColor = target.Water })
-	tw(music(), { PlaybackSpeed = target.MusicSpeed })
+	crossfadeMusic(id, info)
 end
 
 ---------------------------------------------------------------- entry banner

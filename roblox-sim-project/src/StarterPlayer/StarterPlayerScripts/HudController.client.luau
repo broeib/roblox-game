@@ -226,22 +226,109 @@ for name, asset in GameConfig.Sfx do
 	wire(ap)
 	sfxPlayers[name] = ap
 end
-local music: AudioPlayer? = nil
-if GameConfig.MusicAsset ~= "" then
-	local m = Instance.new("AudioPlayer")
-	m.Name = "Music"
-	m.Asset = GameConfig.MusicAsset
-	m.Looping = true
-	m.Volume = GameConfig.MusicVolume
-	m.Parent = audioFolder
-	wire(m)
-	m:Play()
-	music = m
-end
-local function applyAudioSettings()
-	if music then
-		music.Volume = player:GetAttribute("SettingMusic") == false and 0 or GameConfig.MusicVolume
+local musicBus = Instance.new("AudioFader")
+musicBus.Name = "MusicBus"
+musicBus.Volume = if player:GetAttribute("SettingMusic") == false then 0 else 1
+musicBus.Parent = audioFolder
+local busWire = Instance.new("Wire")
+busWire.SourceInstance = musicBus
+busWire.TargetInstance = output
+busWire.Parent = musicBus
+
+local musicFolder = Instance.new("Folder")
+musicFolder.Name = "Music"
+musicFolder:SetAttribute("ActiveArea", "Default")
+musicFolder:SetAttribute("ActiveTrack", "Default_1")
+musicFolder.Parent = audioFolder
+
+local musicPlayers: { [string]: AudioPlayer } = {}
+local areaPlaylists: { [string]: { AudioPlayer } } = {}
+local areaMusic = GameConfig.AreaMusic or { Default = { GameConfig.MusicAsset } }
+
+local function crossfadeToTrack(targetName: string, fadeSec: number)
+	musicFolder:SetAttribute("ActiveTrack", targetName)
+	local info = TweenInfo.new(fadeSec, Enum.EasingStyle.Sine)
+	for trackName, m in musicPlayers do
+		local isTarget = trackName == targetName
+		if isTarget then
+			m.TimePosition = 0
+			m:Play()
+		end
+		TweenService:Create(m, info, { Volume = if isTarget then GameConfig.MusicVolume else 0 }):Play()
 	end
+end
+
+for areaId, entry in areaMusic do
+	local list = if type(entry) == "table" then entry else { entry }
+	local players: { AudioPlayer } = {}
+	for idx, asset in list do
+		if asset ~= "" then
+			local trackName = string.format("%s_%d", areaId, idx)
+			local m = Instance.new("AudioPlayer")
+			m.Name = trackName
+			m.Asset = asset
+			m.Looping = #list <= 1
+			m.Volume = if trackName == "Default_1" then GameConfig.MusicVolume else 0
+			m.Parent = musicFolder
+			local w = Instance.new("Wire")
+			w.SourceInstance = m
+			w.TargetInstance = musicBus
+			w.Parent = m
+			if #list > 1 then
+				m.Ended:Connect(function()
+					if musicFolder:GetAttribute("ActiveTrack") == trackName and musicFolder:GetAttribute("ActiveArea") == areaId then
+						local nextIdx = (idx % #list) + 1
+						crossfadeToTrack(string.format("%s_%d", areaId, nextIdx), 1.4)
+					end
+				end)
+			end
+			if trackName == "Default_1" then
+				m:Play()
+			end
+			musicPlayers[trackName] = m
+			table.insert(players, m)
+		end
+	end
+	areaPlaylists[areaId] = players
+end
+
+local duckToken = 0
+local function applyAudioSettings()
+	local muted = player:GetAttribute("SettingMusic") == false
+	TweenService:Create(musicBus, TweenInfo.new(0.25, Enum.EasingStyle.Sine), {
+		Volume = if muted then 0 else 1,
+	}):Play()
+end
+
+local function duckMusic(holdSec: number)
+	if player:GetAttribute("SettingMusic") == false then
+		return
+	end
+	duckToken += 1
+	local myToken = duckToken
+	TweenService:Create(musicBus, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Volume = 0.32,
+	}):Play()
+	task.delay(holdSec, function()
+		if duckToken == myToken and player:GetAttribute("SettingMusic") ~= false then
+			TweenService:Create(musicBus, TweenInfo.new(0.85, Enum.EasingStyle.Sine), {
+				Volume = 1,
+			}):Play()
+		end
+	end)
+end
+
+local function stinger(name: string, duckSec: number?)
+	local ap = sfxPlayers[name]
+	if not ap or player:GetAttribute("SettingSfx") == false then
+		return
+	end
+	if duckSec and duckSec > 0 then
+		duckMusic(duckSec)
+	end
+	ap.PlaybackSpeed = 1
+	ap.TimePosition = 0
+	ap:Play()
 end
 local lastSfx: { [string]: number } = {}
 local function sfx(name: string, speed: number?)
@@ -1372,9 +1459,12 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 		newBadge.Visible = true
 		bump(newBadge, 1.8)
 	end
-	if tier >= 4 or mutDef then
-		sfx("Sell", (tier >= 5 or mutDef) and 0.8 or 1)
-		confetti((tier >= 5 or mutDef) and 90 or 40)
+	if tier >= 5 or mutDef then
+		stinger("MythicHatch", 2.8)
+		confetti(90)
+	elseif tier >= 4 then
+		stinger("RareHatch", 1.9)
+		confetti(40)
 	end
 	if fastHatch then
 		task.wait(0.45)
@@ -1398,7 +1488,7 @@ local function playHatch(code: number, merges: { { number } }, info: { [string]:
 		if toMut > fromMut then
 			-- the merge rolled a mutation: make it a moment
 			local mu = GameConfig.Mutations[toMut]
-			sfx("Sell", 0.9)
+			stinger("RareHatch", 1.9)
 			confetti(60)
 			showToast(string.format("LUCKY MERGE!  %s  (x%d value)", string.upper(GameConfig.UnitName(m[2])), mu.Mult), mu.Color, 3)
 			task.wait(1.4)
@@ -2759,8 +2849,7 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		floatText("+" .. abbreviate(payload) .. " coins", GOLD)
 		burstInto(coinIcon, GOLD, math.clamp(math.floor(math.log10(math.max(payload, 1)) * 3), 4, 12))
 	elseif kind == "quest" then
-		sfx("Sell")
-		sfx("MergePop", 1.2)
+		stinger("Reward", 1.4)
 		confetti(70)
 		bump(quest, 1.15)
 		burstInto(coinIcon, GOLD, 10)
@@ -2776,7 +2865,7 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 			showToast(string.format("%s  Lv %d!", u.Name, payload.level), u.Color, 1.6)
 		end
 	elseif kind == "gift" then
-		sfx("Sell")
+		stinger("Reward", 1.4)
 		confetti(50)
 		if payload.kind == "Coins" then
 			floatText("+" .. abbreviate(payload.coins or 0) .. " coins", GOLD)
@@ -2788,8 +2877,7 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		end
 	elseif kind == "rebirth" then
 		local p = type(payload) == "table" and payload or {}
-		sfx("MergePop", 0.8)
-		sfx("Sell")
+		stinger("Rebirth", 3.0)
 		confetti(120)
 		showToast(string.format("REBIRTH!  Coins x%g forever", p.multiplier or 1), Color3.fromRGB(150, 255, 150), 3)
 		if p.unlocked then
@@ -2805,7 +2893,7 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		pumpBanner()
 		chatSystem(escapeRich(text), tier >= 6 and "FF468C" or "FFC828")
 	elseif kind == "daily" then
-		sfx("Sell")
+		stinger("Reward", 1.4)
 		confetti(50)
 		burstInto(coinIcon, GOLD, 10)
 		showToast(string.format("Day %d reward: +%s coins%s", payload.day, abbreviate(payload.coins), payload.freeRare > 0 and " + FREE RARE EGG" or ""), GOLD, 2.8)
@@ -2819,7 +2907,7 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		welcomeText.Text = string.format("Your frogs kept working while you were away (%s).\nThey earned %s coins!", duration(payload.seconds), abbreviate(payload.coins))
 		showModal(welcome)
 	elseif kind == "worldEvent" then
-		sfx("Sell", 1.15)
+		stinger("Rebirth", 2.6)
 		confetti(55)
 		showToast("WORLD EVENT: " .. string.upper(payload.name or "POND EVENT") .. "! " .. (payload.desc or ""), GOLD, 4)
 		refresh()
