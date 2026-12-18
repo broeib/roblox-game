@@ -16,7 +16,8 @@ concurrency: publish
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    # Self-hosted on the dev Mac: GitHub-hosted runners are blocked by account billing.
+    runs-on: [self-hosted, mochi-mac]
     environment: production
     defaults:
       run:
@@ -27,7 +28,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Rokit tools (rojo, lune)
         run: |
-          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          if ! [ -x "$HOME/.rokit/bin/rokit" ]; then
+            curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          fi
           echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
       - run: rokit install --no-trust-check
       - name: Publish
