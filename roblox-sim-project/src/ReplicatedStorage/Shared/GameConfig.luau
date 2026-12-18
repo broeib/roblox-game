@@ -22,16 +22,18 @@ GameConfig.SellRadius = 8
 -- Each new family is about 2.2x income (ValueMult doubles, and the sell ring steps up).
 -- The cost paid once that family is open jumps by that much, then 1.35x per run,
 -- so a chapter stays a chapter after the plot switches eggs.
+-- Rebirth 5 onward is 2.5x the original curve (2026-12-18): with Index bonuses and Runaway Pearls a
+-- perfect player reached R15 in ~4h. At 2.5x the sim puts R4->R15 at ~8.6h perfect, ~15-25h real.
 GameConfig.RebirthCosts = {
-	1e3, 85e3, 2e6, 220e6, 550e6, 1.8e9, 6.5e9, 10e9, 15e9, 20e9,
-	60e9, 80e9, 110e9, 150e9, 400e9, 540e9, 730e9, 980e9, 2.6e12, 3.5e12,
-	4.7e12, 6.3e12,
+	1e3, 85e3, 2e6, 220e6, 1.375e9, 4.5e9, 16.25e9, 25e9, 37.5e9, 50e9,
+	150e9, 200e9, 275e9, 375e9, 1e12, 1.35e12, 1.825e12, 2.45e12, 6.5e12, 8.75e12,
+	11.75e12, 15.75e12,
 	-- Honey Hollow opens at Rebirth 22 (~2.2x income). These four runs use that egg.
-	1.87e13, 2.42e13, 3.3e13, 4.4e13,
+	4.675e13, 6.05e13, 8.25e13, 11e13,
 	-- Mist Atoll opens at Rebirth 26, another ~2.2x. The last of these buys Rebirth 30.
-	1.31e14, 1.74e14, 2.37e14, 3.19e14,
+	3.275e14, 4.35e14, 5.925e14, 7.975e14,
 	-- Starfruit Grove opens at Rebirth 30. This is the first run on that egg.
-	9.5e14,
+	2.375e15,
 }
 GameConfig.RebirthCostTail = 1.35 -- growth per rebirth after the table ends
 GameConfig.RebirthBaseCost = GameConfig.RebirthCosts[1]
@@ -52,6 +54,104 @@ GameConfig.RebirthMilestones = {
 	[22] = "Honey Hollow + Sanctuary Slot #7",
 	[26] = "Mist Atoll + Sanctuary Slot #8",
 	[30] = "Starfruit Grove + Sanctuary Slot #9",
+}
+
+-- Rebirth Road: rewards that are new on the road (Landmarks and Runaway Pearl / Merge Chain unlocks).
+-- They are listed beside RebirthMilestones so every Rebirth from 1 to 20 gives something.
+GameConfig.RoadRewards = {
+	[5] = "Landmark: Lily Fountain",
+	[7] = "Runaway Pearls last 2s longer",
+	[9] = "Runaway Pearls appear more often",
+	[10] = "Landmark: Lantern Pond",
+	[11] = "Caught Runaway Pearls burst into a Pearl shower",
+	[12] = "Merge Chain",
+	[13] = "Golden Runaway Pearls (rare, 5x)",
+	[15] = "Landmark: Giant Mochi Frog",
+	[16] = "+50% Runaway Pearl value",
+	[17] = "Golden Runaway Pearls twice as often",
+	[19] = "Runaway Pearls last 1s longer",
+	[20] = "Landmark: Aurora Canopy",
+}
+
+-- Every reward a Rebirth unlocks, in display order. Empty when that Rebirth adds nothing.
+function GameConfig.RoadEntries(rebirth: number): { string }
+	local list = {}
+	local road = GameConfig.RoadRewards[rebirth]
+	if road then
+		table.insert(list, road)
+	end
+	local base = GameConfig.RebirthMilestones[rebirth]
+	if base then
+		table.insert(list, base)
+	end
+	return list
+end
+
+-- Landmarks: big structures on the Plot. Pos is plot-local (entrance is -Z). Each does one small thing.
+export type Landmark = { Id: string, Name: string, Rebirth: number, Pos: Vector3, Effect: string }
+GameConfig.Landmarks = {
+	{ Id = "Fountain", Name = "Lily Fountain", Rebirth = 5, Pos = Vector3.new(-16.5, 0, 18), Effect = "+10% Pearl value" },
+	{ Id = "Lanterns", Name = "Lantern Pond", Rebirth = 10, Pos = Vector3.new(16.5, 0, 18), Effect = "Frogs drop Pearls 10% faster" },
+	{ Id = "Statue", Name = "Giant Mochi Frog", Rebirth = 15, Pos = Vector3.new(0, 0, 18.5), Effect = "Spits 3 Runaway Pearls every 3 minutes" },
+	{ Id = "Canopy", Name = "Aurora Canopy", Rebirth = 20, Pos = Vector3.new(18, 0, 2), Effect = "Runaway Pearls appear 25% more often" },
+} :: { Landmark }
+
+function GameConfig.LandmarkOwned(id: string, rebirths: number): boolean
+	for _, l in GameConfig.Landmarks do
+		if l.Id == id then
+			return rebirths >= l.Rebirth
+		end
+	end
+	return false
+end
+
+-- Runaway Pearls (ADR 0011): only while the player is in the game, never auto-collected.
+GameConfig.RunawayPearl = {
+	IntervalMin = 45,
+	IntervalMax = 60,
+	Life = 6,
+	IncomeSeconds = 45, -- worth this many seconds of the plot's Pearl output
+	CatchRadius = 4, -- fixed; the Collect Range upgrade does not widen it
+	HopTime = 0.5,
+	HopDistance = 3.2,
+	GoldenChance = 1 / 8,
+	GoldenMult = 5,
+	ShowerPearls = 6,
+	StatueInterval = 180,
+	StatueBurst = 3,
+}
+
+-- The Runaway Pearl rules at a Rebirth count (Rebirth Road unlocks applied).
+function GameConfig.RunawayStats(rebirths: number): any
+	local c = GameConfig.RunawayPearl
+	local freq = 1
+	if rebirths >= 9 then
+		freq *= 1.33
+	end
+	if GameConfig.LandmarkOwned("Canopy", rebirths) then
+		freq *= 1.25
+	end
+	local golden = 0
+	if rebirths >= 13 then
+		golden = c.GoldenChance * (if rebirths >= 17 then 2 else 1)
+	end
+	return {
+		IntervalMin = c.IntervalMin / freq,
+		IntervalMax = c.IntervalMax / freq,
+		Life = c.Life + (if rebirths >= 7 then 2 else 0) + (if rebirths >= 19 then 1 else 0),
+		ValueMult = if rebirths >= 16 then 1.5 else 1,
+		Shower = rebirths >= 11,
+		GoldenChance = golden,
+	}
+end
+
+-- Merge Chain (unlocks at Rebirth 12)
+GameConfig.MergeChain = {
+	Rebirth = 12,
+	Window = 8, -- seconds between Merges to keep the chain going
+	StepBonus = 0.10,
+	MaxSteps = 5,
+	Hold = 20, -- seconds the bonus lasts after the last Merge
 }
 
 -- One Sanctuary pedestal per gate. Order is the unlock, not a formula.
@@ -150,7 +250,7 @@ GameConfig.Areas = {
 	{ Id = "Petal", Name = "Petal Grove", RequiredRebirths = 10, UnlockCost = 25000000000, Center = Vector3.new(0, 4, 280), Radius = 62,
 		SellBonus = 1.45, SellPos = Vector3.new(22, 4, 280),
 		Color = Color3.fromRGB(255, 170, 200), Tagline = "Blossom ponds past the hub (+45% Sell)", Travel = "PETAL" },
-	{ Id = "Coral", Name = "Coral Shelf", RequiredRebirths = 14, UnlockCost = 200000000000, Center = Vector3.new(0, 4, -280), Radius = 62,
+	{ Id = "Coral", Name = "Coral Shelf", RequiredRebirths = 14, UnlockCost = 80000000000, Center = Vector3.new(0, 4, -280), Radius = 62,
 		SellBonus = 1.60, SellPos = Vector3.new(-22, 4, -280),
 		Color = Color3.fromRGB(255, 120, 110), Tagline = "A warm reef under the water (+60% Sell)", Travel = "CORAL" },
 	{ Id = "Aurora", Name = "Aurora Reach", RequiredRebirths = 18, UnlockCost = 1200000000000, Center = Vector3.new(0, 4, 520), Radius = 62,
@@ -556,6 +656,8 @@ GameConfig.DailyRewards = {
 -- Offline earnings (8 hours @ 30% = up to 2.4h active income overnight)
 GameConfig.OfflineMaxSeconds = 8 * 60 * 60
 GameConfig.OfflineEfficiency = 0.30
+-- One return pays at most this share of the current Rebirth cost (ADR 0011)
+GameConfig.OfflineRebirthShare = 0.25
 
 -- Onboarding quest chain
 GameConfig.Tutorial = {

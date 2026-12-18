@@ -9,3 +9,7 @@ best egg, rebirth when affordable) against the numbers in `GameConfig.luau`.
 - `final.py` – reports milestone timings for the shipped table, with and without 2x Cash
 
 Mirror any GameConfig balance change here before re-running.
+
+This model only knows the first two Areas (Lily Marsh, Moonlit Lagoon). It does not model the
+later Areas, Landmarks, Runaway Pearls, the Merge Chain, or the offline cap, so its numbers past
+Rebirth 4 run slower than real play. Treat them as a floor, not a forecast.

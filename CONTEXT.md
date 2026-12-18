@@ -30,6 +30,10 @@ _Avoid_: Favorited Frog, Pinned Frog
 What a Frog drops on a Plot. Pearls are collected and sold for Coins at a Sell Ring.
 _Avoid_: Cash, gems, drops
 
+**Runaway Pearl**:
+A large Pearl that a Frog sometimes drops while its owner is in the game. It hops away across the Plot and pops if it isn't caught within a few seconds. Only exists during active play.
+_Avoid_: Bonus Pearl, Golden Pearl (Golden Pearls belong to the Golden Rain World Event)
+
 **Coins**:
 The single balance that pays for Eggs, Rebirths, Areas, and permanent upgrades. Coins from play and coins bought with Robux are the same balance.
 _Avoid_: Gems, earned coins, paid coins, tickets
@@ -77,6 +81,18 @@ _Avoid_: Rare Egg, Gift Egg
 **Rebirth**:
 Resetting Coins, Carried Pearls, Egg prices, and non-Sanctuary Plot Frogs to a single starter Frog in exchange for a permanent earnings multiplier and mechanical unlocks (Sanctuary slots, Multi-Hatch, Auto-Hatch). Permanent upgrades and Sanctuary trophies stay.
 _Avoid_: Prestige, Reset
+
+**Rebirth Road**:
+The full list of what each Rebirth unlocks, shown ahead of time so a player can see rewards many Rebirths away.
+_Avoid_: Milestones list, battle pass, track
+
+**Landmark**:
+A large permanent structure on a player's Plot unlocked at a Rebirth Road milestone (every fifth Rebirth). Before it unlocks, its spot shows a plinth with a silhouette and the Rebirth it needs. Each Landmark also does one small thing for the Pearl loop.
+_Avoid_: Decoration, Skin (a Skin is a Robux cosmetic), Plot Upgrade (Upgrades are the permanent Coin upgrades)
+
+**Merge Chain**:
+A short-lived combo built by Merging several times in quick succession, raising Pearl value while it lasts. Unlocked on the Rebirth Road.
+_Avoid_: Streak (the daily streak is a different thing), Combo meter
 
 **Index**:
 The permanent discovery catalog tracking both base and Mutated Frogs across all Egg Families, granting per-entry earnings bonuses and milestone rewards.

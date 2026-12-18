@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local UnitVisuals = require(ReplicatedStorage.Shared.UnitVisuals)
 local MonetizationConfig = require(ReplicatedStorage.Shared.MonetizationConfig)
+local LandmarkBuilder = require(script.Parent.LandmarkBuilder)
 
 local PlotService = {}
 
@@ -87,6 +88,8 @@ function PlotService.Assign(player: Player): Model?
 			folderIn(plot, "Units")
 			folderIn(plot, "Pearls")
 			folderIn(plot, "Sanctuary")
+			folderIn(plot, "Landmarks")
+			folderIn(plot, "Runaway")
 			player:SetAttribute("PlotName", plot.Name)
 			return plot
 		end
@@ -107,6 +110,8 @@ function PlotService.Release(player: Player)
 	folderIn(plot, "Units"):ClearAllChildren()
 	folderIn(plot, "Pearls"):ClearAllChildren()
 	folderIn(plot, "Sanctuary"):ClearAllChildren()
+	folderIn(plot, "Landmarks"):ClearAllChildren()
+	folderIn(plot, "Runaway"):ClearAllChildren()
 	plot:SetAttribute("OwnerUserId", 0)
 	setSign(plot, "Empty Plot")
 end
@@ -208,6 +213,50 @@ function PlotService.ClearPearls(player: Player)
 	end
 end
 
+local function makePearl(plot: Model, ground: Vector3, value: number, tier: number)
+	local pearl = Instance.new("Part")
+	pearl.Name = "Pearl"
+	pearl.Shape = Enum.PartType.Ball
+	pearl.Size = Vector3.new(0.9, 0.9, 0.9)
+	-- glossy, not Neon: Neon pearls bloomed into featureless white orbs all over the plots
+	pearl.Material = Enum.Material.SmoothPlastic
+	pearl.Reflectance = 0.3
+	pearl.Color = GameConfig.Rarities[tier].Color:Lerp(Color3.new(1, 1, 1), 0.2)
+	pearl.Anchored = true
+	pearl.CanCollide = false
+	pearl.CanQuery = false
+	pearl.CanTouch = false
+	pearl.CastShadow = false
+	pearl.CFrame = CFrame.new(ground + Vector3.new(0, 0.6, 0))
+	pearl:SetAttribute("Value", value)
+	pearl.Parent = folderIn(plot, "Pearls")
+end
+
+-- Keep a world point inside the Plot floor (with a margin) and drop it onto the ground.
+function PlotService.ClampToPlot(plot: Model, worldPos: Vector3, margin: number?): Vector3
+	local floor = plot:FindFirstChild("PlotFloor") :: BasePart
+	local localP = floor.CFrame:PointToObjectSpace(worldPos)
+	local m = margin or 2
+	local half = floor.Size / 2 - Vector3.new(m, 0, m)
+	localP = Vector3.new(math.clamp(localP.X, -half.X, half.X), 0, math.clamp(localP.Z, -half.Z, half.Z))
+	return PlotService.GroundPoint(plot, floor.CFrame:PointToWorldSpace(localP))
+end
+
+-- Scatter ordinary Pearls around a point on the player's Plot (the Runaway Pearl shower).
+function PlotService.ScatterPearls(player: Player, center: Vector3, count: number, totalValue: number)
+	local plot = owners[player]
+	if not plot or count <= 0 then
+		return
+	end
+	local each = totalValue / count
+	for i = 1, count do
+		local a = (i / count) * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
+		local r = rng:NextNumber(2, 4.5)
+		local ground = PlotService.ClampToPlot(plot, center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r))
+		makePearl(plot, ground, each, 5)
+	end
+end
+
 local function spawnPearl(plot: Model, unit: Model, value: number, tier: number)
 	local pearls = folderIn(plot, "Pearls")
 	local existing = pearls:GetChildren()
@@ -227,22 +276,35 @@ local function spawnPearl(plot: Model, unit: Model, value: number, tier: number)
 	local half = floor.Size / 2 - Vector3.new(2, 0, 2)
 	localP = Vector3.new(math.clamp(localP.X, -half.X, half.X), 0, math.clamp(localP.Z, -half.Z, half.Z))
 	local ground = PlotService.GroundPoint(plot, floor.CFrame:PointToWorldSpace(localP))
-	local pearl = Instance.new("Part")
-	pearl.Name = "Pearl"
-	pearl.Shape = Enum.PartType.Ball
-	pearl.Size = Vector3.new(0.9, 0.9, 0.9)
-	-- glossy, not Neon: Neon pearls bloomed into featureless white orbs all over the plots
-	pearl.Material = Enum.Material.SmoothPlastic
-	pearl.Reflectance = 0.3
-	pearl.Color = GameConfig.Rarities[tier].Color:Lerp(Color3.new(1, 1, 1), 0.2)
-	pearl.Anchored = true
-	pearl.CanCollide = false
-	pearl.CanQuery = false
-	pearl.CanTouch = false
-	pearl.CastShadow = false
-	pearl.CFrame = CFrame.new(ground + Vector3.new(0, 0.6, 0))
-	pearl:SetAttribute("Value", value)
-	pearl.Parent = pearls
+	makePearl(plot, ground, value, tier)
+end
+
+-- Landmarks: owned ones are built in full; locked ones show a plinth, a ghost and the Rebirth they need.
+function PlotService.RenderLandmarks(player: Player, rebirths: number)
+	local plot = owners[player]
+	if not plot then
+		return
+	end
+	local floor = plot:FindFirstChild("PlotFloor") :: BasePart
+	local folder = folderIn(plot, "Landmarks")
+	folder:ClearAllChildren()
+	for _, l in GameConfig.Landmarks do
+		local ground = PlotService.GroundPoint(plot, (floor.CFrame * CFrame.new(l.Pos)).Position)
+		local facing = (floor.CFrame * CFrame.new(l.Pos + Vector3.new(0, 0, -10))).Position
+		local origin = CFrame.lookAt(ground, Vector3.new(facing.X, ground.Y, facing.Z))
+		local model = LandmarkBuilder.Build(l, origin, floor, rebirths >= l.Rebirth)
+		model.Parent = folder
+	end
+end
+
+-- World position a Landmark stands at on this player's Plot (nil without a plot).
+function PlotService.LandmarkPosition(player: Player, id: string): Vector3?
+	local plot = owners[player]
+	if not plot then
+		return nil
+	end
+	local model = folderIn(plot, "Landmarks"):FindFirstChild(id)
+	return model and (model :: Model):GetPivot().Position or nil
 end
 
 -- Called by the server heartbeat; drops pearls from every frog whose timer elapsed.
@@ -253,13 +315,18 @@ function PlotService.TickDrops(now: number, eventDropMult: number?)
 		local baseInterval = owner:GetAttribute("DropInterval") or GameConfig.DropInterval -- Frog Speed upgrade
 		local interval = baseInterval / dropBoost
 		local maxEggMult = owner:GetAttribute("MaxEggMult") :: number?
+		-- Merge Chain raises the value of Pearls dropped while it holds
+		local chainMult = 1
+		if (owner:GetAttribute("ChainUntil") or 0) > workspace:GetServerTimeNow() then
+			chainMult += owner:GetAttribute("ChainBonus") or 0
+		end
 		if unitsFolder then
 			for _, unit in unitsFolder:GetChildren() do
 				local nextDrop = unit:GetAttribute("NextDrop") or 0
 				if now >= nextDrop then
 					unit:SetAttribute("NextDrop", now + interval)
 					local code = unit:GetAttribute("Code") or 11
-					spawnPearl(plot, unit, GameConfig.EffectiveUnitValue(code, maxEggMult), unit:GetAttribute("Tier") or 1)
+					spawnPearl(plot, unit, GameConfig.EffectiveUnitValue(code, maxEggMult) * chainMult, unit:GetAttribute("Tier") or 1)
 				end
 			end
 		end
