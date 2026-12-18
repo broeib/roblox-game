@@ -1,0 +1,3 @@
+
+# Map snapshot is binary; never try to merge it
+roblox-sim-project/place/Map.rbxl binary merge=binary

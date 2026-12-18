@@ -6,7 +6,7 @@
 
 # Rojo / tooling
 sourcemap.json
-/build/
+build/
 *.rbxm.lock
 
 # OS / editor

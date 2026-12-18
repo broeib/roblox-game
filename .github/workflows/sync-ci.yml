@@ -1,0 +1,25 @@
+# Every push and PR: the project must build into a full place (map + src/).
+name: Build place
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: roblox-sim-project
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rokit tools (rojo, lune)
+        run: |
+          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+      - run: rokit install --no-trust-check
+      - run: lune run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MochiFrogs.rbxl
+          path: roblox-sim-project/build/MochiFrogs.rbxl
