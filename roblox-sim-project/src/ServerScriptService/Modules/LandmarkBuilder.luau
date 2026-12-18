@@ -223,10 +223,34 @@ local function buildCanopy(m: Model, o: CFrame, floor: BasePart)
 	ribbon(corners[2], corners[4], 10, 1.4)
 end
 
+---------------------------------------------------------------- Honeycomb (R25)
+local function buildHoneycomb(m: Model, o: CFrame)
+	local amber = Color3.fromRGB(255, 186, 70)
+	local cream = Color3.fromRGB(255, 236, 200)
+	disc(m, "Base", o, 0.45, 0.9, 6.2, cream, Enum.Material.Marble)
+	local comb = disc(m, "Comb", o, 1.35, 1.5, 4.6, amber, Enum.Material.Neon)
+	disc(m, "CombTop", o, 2.55, 1.05, 3.2, Color3.fromRGB(255, 210, 90))
+	light(comb, amber, 12, 0.9)
+	for i = 1, 6 do
+		local a = i * math.pi / 3
+		local drop = part(
+			m,
+			"Drip",
+			Enum.PartType.Ball,
+			Vector3.new(0.5, 0.75, 0.5),
+			o * CFrame.new(math.cos(a) * 1.7, 0.85, math.sin(a) * 1.7),
+			amber,
+			Enum.Material.Neon
+		)
+		light(drop, amber, 5, 0.35)
+	end
+end
+
 local BUILDERS = {
 	Fountain = buildFountain,
 	Lanterns = buildLanterns,
 	Statue = buildStatue,
+	Honeycomb = buildHoneycomb,
 }
 
 ---------------------------------------------------------------- locked look

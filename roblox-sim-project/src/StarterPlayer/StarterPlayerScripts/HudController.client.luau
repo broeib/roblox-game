@@ -1737,7 +1737,7 @@ local giftsBtn = iconButton(3, "Gifts", ICONS.Gifts, "GIFTS", Color3.fromRGB(255
 local dailyBtn = iconButton(4, "Daily", ICONS.Daily, "DAILY", Color3.fromRGB(255, 120, 140))
 local codesBtn = iconButton(5, "Codes", ICONS.Codes, "CODES", Color3.fromRGB(190, 120, 255))
 local indexBtn = iconButton(6, "Index", ICONS.Index, "INDEX", Color3.fromRGB(90, 200, 160))
-local frogsBtn = iconButton(7, "Frogs", ICONS.EggFrog or ICONS.Index, "FROGS", PINK)
+local frogsBtn = iconButton(7, "Frogs", EGG_ICONS.Frog, "FROGS", PINK)
 local settingsBtn = iconButton(8, "Settings", ICONS.Options, "OPTIONS", Color3.fromRGB(150, 160, 190))
 
 ---------------------------------------------------------------- MY FROGS & SANCTUARY MANAGER
@@ -2702,7 +2702,7 @@ do
 				roadNextLabel.Text = "★ All Landmarks unlocked!"
 			end
 
-			local maxRb = math.max(20, current + 6)
+			local maxRb = math.max(30, current + 6)
 			local yCursor = 0
 			local nextRowY = 0
 			local pad = 8

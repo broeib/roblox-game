@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
 
 local Notify = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Notify") :: RemoteEvent
@@ -15,7 +16,7 @@ type State = { nextAt: number, statueAt: number, live: { Live } }
 
 local states: { [Player]: State } = {}
 local rng = Random.new()
-local NEAR_PLOT = 70 -- studs: a player out in an Area is not at their pond, so nothing spawns
+local NEAR_PLOT = 70 -- studs: closer than this counts as standing on the pond
 
 local function runawayFolder(plot: Model): Folder
 	local f = plot:FindFirstChild("Runaway")
@@ -52,7 +53,7 @@ function RunawayService.Stop(player: Player)
 	states[player] = nil
 end
 
-local function makePart(plot: Model, at: Vector3, golden: boolean): BasePart
+local function makePart(plot: Model, at: Vector3, golden: boolean, bucket: Folder?): BasePart
 	local p = Instance.new("Part")
 	p.Name = if golden then "GoldenRunawayPearl" else "RunawayPearl"
 	p.Shape = Enum.PartType.Ball
@@ -82,12 +83,23 @@ local function makePart(plot: Model, at: Vector3, golden: boolean): BasePart
 	sparkle.SpreadAngle = Vector2.new(180, 180)
 	sparkle.LightEmission = 0.7
 	sparkle.Parent = p
-	p.Parent = runawayFolder(plot)
+	-- Far ponds sit outside the stream radius of the Plot, so those pearls live under Workspace.
+	p.Parent = bucket or runawayFolder(plot)
 	return p
 end
 
--- Hop to random spots on the Plot, leaning away from the owner so it reads as running off.
-local function hopLoop(player: Player, plot: Model, live: Live)
+-- Keep a hop inside a disc (an unlocked pond). Y is the water-level height of the pearl's feet.
+local function clampToDisc(center: Vector3, radius: number, pos: Vector3, y: number): Vector3
+	local flat = Vector3.new(pos.X - center.X, 0, pos.Z - center.Z)
+	local limit = math.max(radius - 10, 8)
+	if flat.Magnitude > limit then
+		flat = flat.Unit * limit
+	end
+	return Vector3.new(center.X + flat.X, y, center.Z + flat.Z)
+end
+
+-- Hop to random spots, leaning away from the owner so it reads as running off.
+local function hopLoop(player: Player, live: Live, clampPos: (Vector3) -> Vector3)
 	local cfg = GameConfig.RunawayPearl
 	local half = cfg.HopTime / 2
 	while live.alive and os.clock() < live.dies do
@@ -104,7 +116,7 @@ local function hopLoop(player: Player, plot: Model, live: Live)
 		local a = rng:NextNumber(0, math.pi * 2)
 		local dir = (Vector3.new(math.cos(a), 0, math.sin(a)) + away * 1.2)
 		dir = if dir.Magnitude > 0.01 then dir.Unit else Vector3.new(1, 0, 0)
-		local target = PlotService.ClampToPlot(plot, here + dir * cfg.HopDistance, 3) + Vector3.new(0, 1, 0)
+		local target = clampPos(here + dir * cfg.HopDistance) + Vector3.new(0, 1, 0)
 		local mid = (here + target) / 2 + Vector3.new(0, 2.2, 0)
 		local up = TweenService:Create(live.part, TweenInfo.new(half, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = CFrame.new(mid) })
 		up:Play()
@@ -123,7 +135,7 @@ local function hopLoop(player: Player, plot: Model, live: Live)
 	end
 end
 
-local function spawnOne(player: Player, plot: Model, from: Vector3, value: number, rebirths: number)
+local function spawnOne(player: Player, plot: Model, from: Vector3, value: number, rebirths: number, clampPos: (Vector3) -> Vector3, bucket: Folder?)
 	local st = states[player]
 	if not st then
 		return
@@ -131,7 +143,7 @@ local function spawnOne(player: Player, plot: Model, from: Vector3, value: numbe
 	local stats = GameConfig.RunawayStats(rebirths)
 	local golden = stats.GoldenChance > 0 and rng:NextNumber() < stats.GoldenChance
 	local live: Live = {
-		part = makePart(plot, PlotService.ClampToPlot(plot, from, 3), golden),
+		part = makePart(plot, clampPos(from), golden, bucket),
 		value = value * stats.ValueMult * (if golden then GameConfig.RunawayPearl.GoldenMult else 1),
 		golden = golden,
 		dies = os.clock() + stats.Life,
@@ -139,7 +151,7 @@ local function spawnOne(player: Player, plot: Model, from: Vector3, value: numbe
 	}
 	table.insert(st.live, live)
 	Notify:FireClient(player, "runawaySpawn", { golden = golden, life = stats.Life })
-	task.spawn(hopLoop, player, plot, live)
+	task.spawn(hopLoop, player, live, clampPos)
 end
 
 local function randomFrogPosition(plot: Model): Vector3?
@@ -191,34 +203,55 @@ function RunawayService.Tick(player: Player, hrp: BasePart?, rebirths: number, p
 		end
 	end
 
-	-- spawn only while the owner is at their pond
+	-- Spawn while the owner is at their pond, or standing in an unlocked area.
+	-- Anywhere else (the path, the hub, a locked gate) pushes the timers forward so nothing piles up.
 	local floor = plot:FindFirstChild("PlotFloor") :: BasePart?
-	local near = hrp ~= nil and floor ~= nil and (hrp.Position - floor.Position).Magnitude <= NEAR_PLOT
-	if not near then
-		-- nothing piles up while away: push the timers forward
+	local nearPlot = hrp ~= nil and floor ~= nil and (hrp.Position - floor.Position).Magnitude <= NEAR_PLOT
+	local area = if hrp and not nearPlot then GameConfig.AreaAt(hrp.Position) else nil
+	local data = if area then DataService.Get(player) else nil
+	local inArea = area ~= nil and data ~= nil and data.Areas ~= nil and data.Areas[area.Id] == true
+	local plotClamp = function(pos: Vector3): Vector3
+		return PlotService.ClampToPlot(plot, pos, 3)
+	end
+	if not nearPlot and not inArea then
 		st.nextAt = math.max(st.nextAt, now + 5)
 		st.statueAt = math.max(st.statueAt, now + 5)
 		return
 	end
 	if now >= st.nextAt then
 		st.nextAt = schedule(rebirths)
-		local from = randomFrogPosition(plot)
+		local from = if inArea and hrp then hrp.Position else randomFrogPosition(plot)
+		local clampPos = plotClamp
+		local bucket: Folder? = nil
+		if inArea and area then
+			local pond = area
+			bucket = PlotService.LooseFolder(player)
+			clampPos = function(pos: Vector3): Vector3
+				return clampToDisc(pond.Center, pond.Radius, pos, 2)
+			end
+		end
 		if from then
-			spawnOne(player, plot, from, pearlsPerSecond() * cfg.IncomeSeconds, rebirths)
+			spawnOne(player, plot, from, pearlsPerSecond() * cfg.IncomeSeconds, rebirths, clampPos, bucket)
 		end
 	end
+	-- The statue stands on the Plot, so it only spits while the owner is there.
+	if not nearPlot then
+		st.statueAt = math.max(st.statueAt, now + 5)
+		return
+	end
+	local stats = GameConfig.RunawayStats(rebirths)
 	if GameConfig.LandmarkOwned("Statue", rebirths) and now >= st.statueAt then
-		st.statueAt = now + cfg.StatueInterval
+		st.statueAt = now + stats.StatueInterval
 		local statue = plot:FindFirstChild("Landmarks") and (plot :: any).Landmarks:FindFirstChild("Statue")
 		local mouth = statue and statue:FindFirstChild("Mouth", true) :: Attachment?
 		local from = if mouth then mouth.WorldPosition else randomFrogPosition(plot)
 		if from then
 			local value = pearlsPerSecond() * cfg.IncomeSeconds
 			Notify:FireClient(player, "statueBurst", { pos = from })
-			for k = 1, cfg.StatueBurst do
+			for k = 1, stats.StatueBurst do
 				task.delay((k - 1) * 0.35, function()
 					if states[player] then
-						spawnOne(player, plot, from + Vector3.new(rng:NextNumber(-3, 3), 0, -3 - k), value, rebirths)
+						spawnOne(player, plot, from + Vector3.new(rng:NextNumber(-3, 3), 0, -3 - k), value, rebirths, plotClamp)
 					end
 				end)
 			end
@@ -233,7 +266,9 @@ function RunawayService.DebugSpawn(player: Player, rebirths: number, pearlsPerSe
 	if not plot or not from then
 		return false
 	end
-	spawnOne(player, plot, from, pearlsPerSecond * GameConfig.RunawayPearl.IncomeSeconds, rebirths)
+	spawnOne(player, plot, from, pearlsPerSecond * GameConfig.RunawayPearl.IncomeSeconds, rebirths, function(pos: Vector3): Vector3
+		return PlotService.ClampToPlot(plot, pos, 3)
+	end)
 	return true
 end
 

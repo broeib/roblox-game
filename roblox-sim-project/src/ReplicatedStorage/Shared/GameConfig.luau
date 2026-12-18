@@ -57,7 +57,7 @@ GameConfig.RebirthMilestones = {
 }
 
 -- Rebirth Road: rewards that are new on the road (Landmarks and Runaway Pearl / Merge Chain unlocks).
--- They are listed beside RebirthMilestones so every Rebirth from 1 to 20 gives something.
+-- They are listed beside RebirthMilestones so the empty Rebirths through Starfruit Grove give something.
 GameConfig.RoadRewards = {
 	[5] = "Landmark: Lily Fountain",
 	[7] = "Runaway Pearls last 2s longer",
@@ -71,6 +71,13 @@ GameConfig.RoadRewards = {
 	[17] = "Golden Runaway Pearls twice as often",
 	[19] = "Runaway Pearls last 1s longer",
 	[20] = "Landmark: Aurora Canopy",
+	[21] = "Merge Chain lasts 30s",
+	[23] = "Giant Mochi Frog spits 5 Runaway Pearls",
+	[24] = "Merge Chain reaches 7 steps",
+	[25] = "Landmark: Honeycomb",
+	[27] = "Runaway Pearls last 2s longer",
+	[28] = "Giant Mochi Frog spits every 2 minutes",
+	[29] = "Merge Chain is easier to keep going",
 }
 
 -- Every reward a Rebirth unlocks, in display order. Empty when that Rebirth adds nothing.
@@ -94,6 +101,7 @@ GameConfig.Landmarks = {
 	{ Id = "Lanterns", Name = "Lantern Pond", Rebirth = 10, Pos = Vector3.new(16.5, 0, 18), Effect = "Frogs drop Pearls 10% faster" },
 	{ Id = "Statue", Name = "Giant Mochi Frog", Rebirth = 15, Pos = Vector3.new(0, 0, 18.5), Effect = "Spits 3 Runaway Pearls every 3 minutes" },
 	{ Id = "Canopy", Name = "Aurora Canopy", Rebirth = 20, Pos = Vector3.new(18, 0, 2), Effect = "Runaway Pearls appear 25% more often" },
+	{ Id = "Honeycomb", Name = "Honeycomb", Rebirth = 25, Pos = Vector3.new(-18, 0, 2), Effect = "Runaway Pearls are worth 25% more" },
 } :: { Landmark }
 
 function GameConfig.LandmarkOwned(id: string, rebirths: number): boolean
@@ -135,13 +143,31 @@ function GameConfig.RunawayStats(rebirths: number): any
 	if rebirths >= 13 then
 		golden = c.GoldenChance * (if rebirths >= 17 then 2 else 1)
 	end
+	local valueMult = if rebirths >= 16 then 1.5 else 1
+	if GameConfig.LandmarkOwned("Honeycomb", rebirths) then
+		valueMult *= 1.25
+	end
 	return {
 		IntervalMin = c.IntervalMin / freq,
 		IntervalMax = c.IntervalMax / freq,
-		Life = c.Life + (if rebirths >= 7 then 2 else 0) + (if rebirths >= 19 then 1 else 0),
-		ValueMult = if rebirths >= 16 then 1.5 else 1,
+		Life = c.Life + (if rebirths >= 7 then 2 else 0) + (if rebirths >= 19 then 1 else 0) + (if rebirths >= 27 then 2 else 0),
+		ValueMult = valueMult,
 		Shower = rebirths >= 11,
 		GoldenChance = golden,
+		StatueBurst = if rebirths >= 23 then 5 else c.StatueBurst,
+		StatueInterval = if rebirths >= 28 then 120 else c.StatueInterval,
+	}
+end
+
+-- Merge Chain numbers after the Rebirth 21–29 road upgrades.
+function GameConfig.MergeChainStats(rebirths: number): any
+	local c = GameConfig.MergeChain
+	return {
+		Rebirth = c.Rebirth,
+		Window = if rebirths >= 29 then 12 else c.Window,
+		StepBonus = c.StepBonus,
+		MaxSteps = if rebirths >= 24 then 7 else c.MaxSteps,
+		Hold = if rebirths >= 21 then 30 else c.Hold,
 	}
 end
 
@@ -738,6 +764,43 @@ GameConfig.AreaMusic = {
 		"rbxassetid://99390801161286",  -- Starlight Drift (Eb Major 3/4 Waltz, 84 BPM)
 		"rbxassetid://116303180147658", -- Aurora Tide (Db Major, 92 BPM)
 		"rbxassetid://86086488219316",  -- Midnight Lotus (Bb Major Nocturne, 78 BPM)
+	},
+	-- Later ponds reuse a playlist that matches the time of day. New tracks would need their own uploads.
+	Petal = {
+		"rbxassetid://71419103793109",
+		"rbxassetid://72487735295345",
+		"rbxassetid://135632278640330",
+		"rbxassetid://99066341779634",
+	},
+	Coral = {
+		"rbxassetid://114155615706832",
+		"rbxassetid://80720380336076",
+		"rbxassetid://74643342801476",
+		"rbxassetid://114355693242615",
+	},
+	Honey = {
+		"rbxassetid://71419103793109",
+		"rbxassetid://135632278640330",
+		"rbxassetid://72487735295345",
+		"rbxassetid://99066341779634",
+	},
+	Aurora = {
+		"rbxassetid://135067030674616",
+		"rbxassetid://99390801161286",
+		"rbxassetid://116303180147658",
+		"rbxassetid://86086488219316",
+	},
+	Mist = {
+		"rbxassetid://99390801161286",
+		"rbxassetid://86086488219316",
+		"rbxassetid://135067030674616",
+		"rbxassetid://116303180147658",
+	},
+	Star = {
+		"rbxassetid://116303180147658",
+		"rbxassetid://86086488219316",
+		"rbxassetid://99390801161286",
+		"rbxassetid://135067030674616",
 	},
 }
 GameConfig.MusicVolume = 0.3

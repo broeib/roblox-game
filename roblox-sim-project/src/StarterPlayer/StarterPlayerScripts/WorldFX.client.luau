@@ -231,6 +231,10 @@ local function refreshSigns()
 		local display = folder and folder:FindFirstChild("EggDisplay")
 		if display then
 			local sign = display:FindFirstChild("Sign")
+			local title = sign and sign:FindFirstChild("Title") :: TextLabel?
+			if title then
+				title.Text = string.upper(def.Name)
+			end
 			local price = sign and sign:FindFirstChild("Price") :: TextLabel?
 			local prompt = display:FindFirstChild("BuyEggPrompt") :: ProximityPrompt?
 			local locked = rebirths < def.RequiredRebirths
@@ -508,6 +512,55 @@ local function rebindRunaway()
 			hl:Destroy()
 		end
 		runawayTags[part] = nil
+	end
+
+	local function bindLooseFolder(folder: Instance)
+		for _, c in folder:GetChildren() do
+			if c.Name == "Pearl" then
+				trackPearl(c)
+			else
+				decorateRunawayPearl(c)
+			end
+		end
+		table.insert(
+			runawayConns,
+			folder.ChildAdded:Connect(function(c)
+				if c.Name == "Pearl" then
+					trackPearl(c)
+				else
+					decorateRunawayPearl(c)
+				end
+			end)
+		)
+	end
+
+	local looseRoot = workspace:FindFirstChild("LoosePearls")
+	local looseName = tostring(player.UserId)
+	local function bindLooseRoot(root: Instance)
+		local mine = root:FindFirstChild(looseName)
+		if mine then
+			bindLooseFolder(mine)
+		end
+		table.insert(
+			runawayConns,
+			root.ChildAdded:Connect(function(c)
+				if c.Name == looseName then
+					bindLooseFolder(c)
+				end
+			end)
+		)
+	end
+	if looseRoot then
+		bindLooseRoot(looseRoot)
+	else
+		table.insert(
+			runawayConns,
+			workspace.ChildAdded:Connect(function(c)
+				if c.Name == "LoosePearls" then
+					bindLooseRoot(c)
+				end
+			end)
+		)
 	end
 
 	local plotName = player:GetAttribute("PlotName")

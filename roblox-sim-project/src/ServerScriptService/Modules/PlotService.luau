@@ -24,8 +24,9 @@ for _, x in { 0, -12, 12, -6 } do
 end
 assert(#SLOTS >= GameConfig.PlotUnitCap + 4, "not enough slots for PlotUnitCap + pass + R10")
 
--- 6 Sanctuary pedestals at the front of the Plot (outside the active cap).
--- The first three positions stay where they were. The second row opens with the later slots.
+-- One pedestal per sanctuary gate, at the front of the Plot (outside the active cap).
+-- The first six positions stay where they were. The last three sit on the outer corners,
+-- still on the 44-stud floor (half-extent 22).
 local SANCTUARY_SLOTS = {
 	Vector3.new(0, 0, -15.5),
 	Vector3.new(-9.5, 0, -15.5),
@@ -33,7 +34,11 @@ local SANCTUARY_SLOTS = {
 	Vector3.new(0, 0, -22.5),
 	Vector3.new(-9.5, 0, -22.5),
 	Vector3.new(9.5, 0, -22.5),
+	Vector3.new(-16.5, 0, -15.5),
+	Vector3.new(16.5, 0, -15.5),
+	Vector3.new(-16.5, 0, -22.5),
 }
+assert(#SANCTUARY_SLOTS >= GameConfig.SanctuarySlots(1e9), "one pedestal per sanctuary gate")
 
 local function folderIn(parent: Instance, name: string): Folder
 	local f = parent:FindFirstChild(name)
@@ -101,6 +106,33 @@ function PlotService.Get(player: Player): Model?
 	return owners[player]
 end
 
+-- Pearls that land far from the Plot. A Folder under Workspace streams each part by its own
+-- position. Parenting them to the Plot hides them once the player is past the stream radius.
+function PlotService.LooseFolder(player: Player): Folder
+	local root = workspace:FindFirstChild("LoosePearls")
+	if not root then
+		root = Instance.new("Folder")
+		root.Name = "LoosePearls"
+		root.Parent = workspace
+	end
+	local name = tostring(player.UserId)
+	local f = root:FindFirstChild(name)
+	if not f then
+		f = Instance.new("Folder")
+		f.Name = name
+		f.Parent = root
+	end
+	return f :: Folder
+end
+
+local function destroyLoose(player: Player)
+	local root = workspace:FindFirstChild("LoosePearls")
+	local f = root and root:FindFirstChild(tostring(player.UserId))
+	if f then
+		f:Destroy()
+	end
+end
+
 function PlotService.Release(player: Player)
 	local plot = owners[player]
 	if not plot then
@@ -112,6 +144,7 @@ function PlotService.Release(player: Player)
 	folderIn(plot, "Sanctuary"):ClearAllChildren()
 	folderIn(plot, "Landmarks"):ClearAllChildren()
 	folderIn(plot, "Runaway"):ClearAllChildren()
+	destroyLoose(player)
 	plot:SetAttribute("OwnerUserId", 0)
 	setSign(plot, "Empty Plot")
 end
@@ -211,9 +244,18 @@ function PlotService.ClearPearls(player: Player)
 	if plot then
 		folderIn(plot, "Pearls"):ClearAllChildren()
 	end
+	local root = workspace:FindFirstChild("LoosePearls")
+	local mine = root and root:FindFirstChild(tostring(player.UserId))
+	if mine then
+		for _, c in mine:GetChildren() do
+			if c.Name == "Pearl" then
+				c:Destroy()
+			end
+		end
+	end
 end
 
-local function makePearl(plot: Model, ground: Vector3, value: number, tier: number)
+local function makePearl(plot: Model, ground: Vector3, value: number, tier: number, bucket: Folder?)
 	local pearl = Instance.new("Part")
 	pearl.Name = "Pearl"
 	pearl.Shape = Enum.PartType.Ball
@@ -229,7 +271,7 @@ local function makePearl(plot: Model, ground: Vector3, value: number, tier: numb
 	pearl.CastShadow = false
 	pearl.CFrame = CFrame.new(ground + Vector3.new(0, 0.6, 0))
 	pearl:SetAttribute("Value", value)
-	pearl.Parent = folderIn(plot, "Pearls")
+	pearl.Parent = bucket or folderIn(plot, "Pearls")
 end
 
 -- Keep a world point inside the Plot floor (with a margin) and drop it onto the ground.
@@ -252,8 +294,16 @@ function PlotService.ScatterPearls(player: Player, center: Vector3, count: numbe
 	for i = 1, count do
 		local a = (i / count) * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
 		local r = rng:NextNumber(2, 4.5)
-		local ground = PlotService.ClampToPlot(plot, center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r))
-		makePearl(plot, ground, each, 5)
+		local desired = center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		local ground = PlotService.ClampToPlot(plot, desired)
+		-- A catch out on a pond should shower there, not yank the pearls back onto the Plot.
+		local bucket: Folder? = nil
+		local flat = Vector3.new(ground.X - desired.X, 0, ground.Z - desired.Z)
+		if flat.Magnitude > 20 then
+			ground = Vector3.new(desired.X, 2, desired.Z)
+			bucket = PlotService.LooseFolder(player)
+		end
+		makePearl(plot, ground, each, 5, bucket)
 	end
 end
 
@@ -356,6 +406,24 @@ function PlotService.Collect(player: Player, position: Vector3, radius: number, 
 				table.insert(fx, { part.Position, part.Color })
 			end
 			p:Destroy()
+		end
+	end
+	local root = workspace:FindFirstChild("LoosePearls")
+	local mine = root and root:FindFirstChild(tostring(player.UserId))
+	if mine then
+		for _, p in mine:GetChildren() do
+			if p.Name ~= "Pearl" then
+				continue
+			end
+			local part = p :: BasePart
+			local d = part.Position - position
+			if collectAll or (d.X * d.X + d.Z * d.Z <= r2 and math.abs(d.Y) < 8) then
+				total += p:GetAttribute("Value") or 0
+				if #fx < 12 then
+					table.insert(fx, { part.Position, part.Color })
+				end
+				p:Destroy()
+			end
 		end
 	end
 	return total, fx

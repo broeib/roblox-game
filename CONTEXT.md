@@ -87,7 +87,7 @@ The full list of what each Rebirth unlocks, shown ahead of time so a player can 
 _Avoid_: Milestones list, battle pass, track
 
 **Landmark**:
-A large permanent structure on a player's Plot unlocked at a Rebirth Road milestone (every fifth Rebirth). Before it unlocks, its spot shows a plinth with a silhouette and the Rebirth it needs. Each Landmark also does one small thing for the Pearl loop.
+A large permanent structure on a player's Plot unlocked at a Rebirth Road milestone (every fifth Rebirth: Lily Fountain, Lantern Pond, Giant Mochi Frog, Aurora Canopy, Honeycomb). Before it unlocks, its spot shows a plinth with a silhouette and the Rebirth it needs. Each Landmark also does one small thing for the Pearl loop.
 _Avoid_: Decoration, Skin (a Skin is a Robux cosmetic), Plot Upgrade (Upgrades are the permanent Coin upgrades)
 
 **Merge Chain**:

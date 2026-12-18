@@ -30,6 +30,21 @@ local TeleportRemote = ensureRemote("Teleport")
 
 local sellZone = workspace:WaitForChild("SellRing"):WaitForChild("SellZone") :: BasePart
 
+-- Open sea starts past the furthest pond, with room to walk that island's shore.
+-- Derived from GameConfig so a new area cannot strand players inside the old rescue radius.
+local function seaLimit(): number
+	local edge = 0
+	for _, area in GameConfig.Areas do
+		local c = area.Center
+		local reach = math.sqrt(c.X * c.X + c.Z * c.Z) + (area.Radius or 0)
+		if reach > edge then
+			edge = reach
+		end
+	end
+	return edge + 80
+end
+local SEA_LIMIT_SQ = seaLimit() ^ 2
+
 local ready: { [Player]: boolean } = {}
 local lastEggRequest: { [Player]: number } = {}
 
@@ -591,8 +606,8 @@ RunService.Heartbeat:Connect(function(dt)
 			if player:GetAttribute("Area") ~= areaId then
 				player:SetAttribute("Area", areaId)
 			end
-			-- fell off the world or swam too far: bring them home (areas reach ~330 studs out)
-			if p.Y < -30 or (p.X * p.X + p.Z * p.Z) > 350 * 350 then
+			-- fell off the world or swam past every pond: bring them home
+			if p.Y < -30 or (p.X * p.X + p.Z * p.Z) > SEA_LIMIT_SQ then
 				teleportToPlot(player)
 			end
 		end

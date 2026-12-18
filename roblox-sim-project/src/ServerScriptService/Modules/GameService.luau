@@ -1003,8 +1003,12 @@ local chains: { [Player]: { steps: number, last: number } } = {}
 
 function GameService.AddMerges(player: Player, n: number)
 	local data = DataService.Get(player)
-	local cfg = GameConfig.MergeChain
-	if n <= 0 or not data or (data.Rebirths or 0) < cfg.Rebirth then
+	if n <= 0 or not data then
+		return
+	end
+	local rebirths = data.Rebirths or 0
+	local cfg = GameConfig.MergeChainStats(rebirths)
+	if rebirths < cfg.Rebirth then
 		return
 	end
 	local now = os.clock()
