@@ -356,21 +356,41 @@ do
 			ring.CanCollide = false
 			ring.CFrame = CFrame.new(pos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90))
 			ring.Parent = folder
+			-- Dark pill sign drawn on top: plain yellow text over the bright neon ring washed out.
 			local bb = Instance.new("BillboardGui")
-			bb.Size = UDim2.fromScale(7, 2.2)
-			bb.StudsOffsetWorldSpace = Vector3.new(0, 4.5, 0)
-			bb.MaxDistance = 75
+			bb.Size = UDim2.fromScale(8, 2.4)
+			bb.StudsOffsetWorldSpace = Vector3.new(0, 6, 0)
+			bb.MaxDistance = 90
 			bb.LightInfluence = 0
+			bb.AlwaysOnTop = true
 			bb.Parent = ring
+			local pill = Instance.new("Frame")
+			pill.Size = UDim2.fromScale(1, 1)
+			pill.BackgroundColor3 = Color3.fromRGB(28, 22, 40)
+			pill.BackgroundTransparency = 0.1
+			pill.Parent = bb
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0.5, 0)
+			corner.Parent = pill
+			local border = Instance.new("UIStroke")
+			border.Thickness = 3
+			border.Color = Color3.fromRGB(255, 205, 60)
+			border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			border.Parent = pill
 			local tl = Instance.new("TextLabel")
-			tl.Size = UDim2.fromScale(1, 1)
+			tl.AnchorPoint = Vector2.new(0.5, 0.5)
+			tl.Position = UDim2.fromScale(0.5, 0.5)
+			tl.Size = UDim2.fromScale(0.86, 0.72)
 			tl.BackgroundTransparency = 1
 			tl.Font = Enum.Font.FredokaOne
 			tl.TextScaled = true
-			tl.TextColor3 = Color3.fromRGB(255, 240, 120)
-			tl.TextStrokeTransparency = 0.25
+			tl.TextColor3 = Color3.fromRGB(255, 225, 90)
 			tl.Text = string.format("SELL (+%d%%)", math.floor((area.SellBonus - 1) * 100 + 0.5))
-			tl.Parent = bb
+			tl.Parent = pill
+			local textStroke = Instance.new("UIStroke")
+			textStroke.Thickness = 2
+			textStroke.Color = Color3.fromRGB(0, 0, 0)
+			textStroke.Parent = tl
 			table.insert(areaSellRings, { area = area, pos = pos })
 		end
 	end
