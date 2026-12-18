@@ -13,16 +13,23 @@ jobs:
       run:
         working-directory: roblox-sim-project
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rokit tools (rojo, lune)
+        env:
+          # authenticated GitHub API calls; anonymous ones get rate-limited (403) on shared runners
+          GITHUB_PAT: ${{ github.token }}
         run: |
           if ! [ -x "$HOME/.rokit/bin/rokit" ]; then
             curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
           fi
           echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
-      - run: rokit install --no-trust-check
+      - run: |
+          rokit authenticate github --token "$GITHUB_TOKEN" --skip-verify
+          rokit install --no-trust-check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - run: lune run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: MochiFrogs.rbxl
           path: roblox-sim-project/build/MochiFrogs.rbxl
