@@ -16,8 +16,7 @@ concurrency: publish
 
 jobs:
   publish:
-    # Self-hosted on the dev Mac: GitHub-hosted runners are blocked by account billing.
-    runs-on: [self-hosted, mochi-mac]
+    runs-on: ubuntu-latest
     environment: production
     defaults:
       run:

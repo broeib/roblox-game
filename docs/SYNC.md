@@ -49,6 +49,10 @@ The **drift check** workflow fails whenever the game saved on Roblox doesn't mat
 
 Any of these can read a local file instead of downloading: add `-- --file path/to/place.rbxl`, or `--version N` for a specific saved version.
 
+## CI runners
+
+Workflows run on GitHub-hosted `ubuntu-latest` runners. Never point them at a self-hosted runner while the repo is public: anyone can open a pull request, and the runner would execute their code on your machine.
+
 ## Gotchas
 
 - **The check compares against the latest *saved* version**, not the published one. Studio's Team Create autosaves, so the check sees work in progress. That's intended: Studio should never hold code that isn't in git.
