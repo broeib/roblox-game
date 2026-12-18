@@ -23,11 +23,15 @@ for _, x in { 0, -12, 12, -6 } do
 end
 assert(#SLOTS >= GameConfig.PlotUnitCap + 4, "not enough slots for PlotUnitCap + pass + R10")
 
--- 3 Sanctuary Trophy Pedestals at the front of the Plot (outside active cap)
+-- 6 Sanctuary pedestals at the front of the Plot (outside the active cap).
+-- The first three positions stay where they were. The second row opens with the later slots.
 local SANCTUARY_SLOTS = {
 	Vector3.new(0, 0, -15.5),
 	Vector3.new(-9.5, 0, -15.5),
 	Vector3.new(9.5, 0, -15.5),
+	Vector3.new(0, 0, -22.5),
+	Vector3.new(-9.5, 0, -22.5),
+	Vector3.new(9.5, 0, -22.5),
 }
 
 local function folderIn(parent: Instance, name: string): Folder

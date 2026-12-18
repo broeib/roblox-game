@@ -69,7 +69,17 @@ local UPGRADE_ICONS: { [string]: string } = {
 	Range = "rbxassetid://106345816472536",
 	Speed = "rbxassetid://113071146800619",
 }
-local EGG_BUTTON_COLORS = { PINK, Color3.fromRGB(255, 185, 40), Color3.fromRGB(140, 100, 255), Color3.fromRGB(70, 200, 190), Color3.fromRGB(100, 185, 85), Color3.fromRGB(110, 120, 230) }
+local EGG_BUTTON_COLORS = {
+	PINK,
+	Color3.fromRGB(255, 185, 40),
+	Color3.fromRGB(140, 100, 255),
+	Color3.fromRGB(70, 200, 190),
+	Color3.fromRGB(100, 185, 85),
+	Color3.fromRGB(110, 120, 230),
+	Color3.fromRGB(255, 150, 190),
+	Color3.fromRGB(255, 110, 100),
+	Color3.fromRGB(130, 210, 255),
+}
 
 ---------------------------------------------------------------- helpers
 local function abbreviate(n: number): string
@@ -335,13 +345,16 @@ tpList.VerticalAlignment = Enum.VerticalAlignment.Center
 tpList.Padding = UDim.new(0, 6)
 tpList.Parent = tpBar
 local tpButtons: { [string]: TextButton } = {}
-for _, def in {
+local tpDefs = {
 	{ id = "Plot", label = "PLOT", color = GREEN },
 	{ id = "Sell", label = "SELL", color = GOLD },
-	{ id = "Marsh", label = "MARSH", color = Color3.fromRGB(130, 215, 110) },
-	{ id = "Lagoon", label = "LAGOON", color = Color3.fromRGB(150, 165, 255) },
-} do
-	local tb = button(tpBar, "TP_" .. def.id, def.label, def.color, UDim2.fromOffset(82, 32))
+}
+for _, area in GameConfig.Areas do
+	table.insert(tpDefs, { id = area.Id, label = area.Travel or string.upper(area.Id), color = area.Color })
+end
+tpBar.Size = UDim2.fromOffset(64 * #tpDefs + 16, 42)
+for _, def in tpDefs do
+	local tb = button(tpBar, "TP_" .. def.id, def.label, def.color, UDim2.fromOffset(64, 32))
 	tb.ZIndex = 11;
 	(tb :: any).Title.ZIndex = 12
 	tb.Activated:Connect(function()
@@ -920,11 +933,8 @@ local function schedField(attr: string, index: number): number
 	return 0
 end
 
-local function postedCode(index: number): number
-	if player:GetAttribute("PaidRandomRestricted") ~= true then
-		return 0
-	end
-	return schedField("SchedCodes", index)
+local function postedCode(_index: number): number
+	return 0
 end
 
 local function refreshOdds()
@@ -1734,6 +1744,9 @@ for i, skin in MonetizationConfig.Skins do
 end
 local order = 10
 for key, pass in MonetizationConfig.Passes do
+	if pass.Offered == false then
+		continue
+	end
 	order += 1
 	card(order, pass.Name, pass.Description, Color3.fromRGB(255, 200, 70), nil, function()
 		PromptPurchase:FireServer("pass", key)
@@ -1746,6 +1759,9 @@ for key, pass in MonetizationConfig.Passes do
 end
 local productCards: { [string]: Frame } = {}
 for key, product in MonetizationConfig.Products do
+	if product.Offered == false then
+		continue
+	end
 	order += 1
 	productCards[key] = card(order, product.Name, product.Description, Color3.fromRGB(110, 200, 255), nil, function()
 		PromptPurchase:FireServer("product", key)
@@ -1757,9 +1773,11 @@ local function refreshShop()
 	for _, c in shopCards do
 		c.refresh()
 	end
-	local restricted = player:GetAttribute("PaidRandomRestricted") == true
 	for key, product in MonetizationConfig.Products do
-		productCards[key].Visible = not (product.PaidRandomRelated and restricted)
+		local frame = productCards[key]
+		if frame then
+			frame.Visible = product.Offered ~= false
+		end
 	end
 end
 for _, a in { "OwnedSkins", "EquippedSkin", "OwnsCash2x", "OwnsAutoCollect", "OwnsPlotSlots", "PaidRandomRestricted" } do
@@ -2439,8 +2457,12 @@ refresh = function()
 	for id in string.gmatch(player:GetAttribute("Areas") or "", "[^,]+") do
 		openAreas[id] = true
 	end
-	tpButtons.Marsh.BackgroundColor3 = openAreas.Marsh and Color3.fromRGB(130, 215, 110) or GREY
-	tpButtons.Lagoon.BackgroundColor3 = openAreas.Lagoon and Color3.fromRGB(150, 165, 255) or GREY
+	for _, area in GameConfig.Areas do
+		local tb = tpButtons[area.Id]
+		if tb then
+			tb.BackgroundColor3 = openAreas[area.Id] and area.Color or GREY
+		end
+	end
 
 	-- World Event live banner
 	local evName = workspace:GetAttribute("WorldEventName") or ""
@@ -2585,7 +2607,11 @@ refresh = function()
 		refreshOdds()
 	end
 end
-for _, attr in { "Areas", "Area", "EggPrice5", "EggPrice6", "Coins", "Carried", "EggPrice1", "EggPrice2", "EggPrice3", "EggPrice4", "RebirthCost", "Rebirths", "FreeRareEggs", "LuckMultiplier", "LuckBoostUntil", "SuperLuckUntil", "MaxHatch", "AutoHatchUnlocked", "IncomePerSecond", "Multiplier", "Tutorial", "QuestText", "QuestProgress", "QuestNum", "PaidRandomRestricted", "SchedCodes", "SchedAt" } do
+local watchAttrs = { "Areas", "Area", "Coins", "Carried", "RebirthCost", "Rebirths", "FreeRareEggs", "LuckMultiplier", "LuckBoostUntil", "SuperLuckUntil", "MaxHatch", "AutoHatchUnlocked", "IncomePerSecond", "Multiplier", "Tutorial", "QuestText", "QuestProgress", "QuestNum" }
+for i in GameConfig.Eggs do
+	table.insert(watchAttrs, "EggPrice" .. i)
+end
+for _, attr in watchAttrs do
 	player:GetAttributeChangedSignal(attr):Connect(refresh)
 end
 workspace:GetAttributeChangedSignal("WorldEventId"):Connect(refresh)

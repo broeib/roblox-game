@@ -15,17 +15,20 @@ GameConfig.CollectRadius = 6
 GameConfig.SellRadius = 8
 
 -- Rebirth
--- Rebirth cost per run, calibrated by simulation (including Sanctuary passive buffs & Index milestones)
+-- Rebirth cost per run. The first ten entries are the opening through Rainbow.
+-- Each new family is about 2.2x income (ValueMult doubles, and the sell ring steps up).
+-- The cost paid once that family is open jumps by that much, then 1.35x per run,
+-- so a chapter stays a chapter after the plot switches eggs.
 GameConfig.RebirthCosts = {
 	1e3, 85e3, 2e6, 220e6, 550e6, 1.8e9, 6.5e9, 10e9, 15e9, 20e9,
-	30e9, 40e9, 55e9, 75e9, 95e9, 140e9, 190e9, 260e9, 350e9, 460e9,
-	600e9, 820e9, 1.1e12, 1.5e12, 2.0e12, 2.6e12, 3.4e12, 4.4e12, 5.8e12, 7.5e12,
+	60e9, 80e9, 110e9, 150e9, 400e9, 540e9, 730e9, 980e9, 2.6e12, 3.5e12,
+	4.7e12, 6.3e12, 8.5e12, 11e12, 15e12, 20e12, 27e12, 36e12, 49e12, 66e12,
 }
-GameConfig.RebirthCostTail = 1.30 -- growth per rebirth after the table ends
+GameConfig.RebirthCostTail = 1.35 -- growth per rebirth after the table ends
 GameConfig.RebirthBaseCost = GameConfig.RebirthCosts[1]
 GameConfig.RebirthMultiplierStep = 0.6
 
--- Rebirth milestone unlocks (R1..R10)
+-- Rebirth milestone unlocks. Slots: R1, R4, R8, then one on each second-act gate.
 GameConfig.RebirthMilestones = {
 	[1] = "Sanctuary Slot #1 + Golden Egg",
 	[2] = "3x Multi-Hatch + Lily Marsh Gate",
@@ -34,18 +37,32 @@ GameConfig.RebirthMilestones = {
 	[5] = "+15% Permanent Mutation Luck",
 	[6] = "Rainbow Egg",
 	[8] = "Sanctuary Slot #3",
-	[10] = "+1 Permanent Plot Slot",
+	[10] = "+1 Plot Pad + Petal Grove + Sanctuary Slot #4",
+	[14] = "Coral Shelf + Sanctuary Slot #5",
+	[18] = "Aurora Reach + Sanctuary Slot #6",
 }
 
 function GameConfig.SanctuarySlots(rebirths: number): number
-	if rebirths >= 8 then
-		return 3
-	elseif rebirths >= 4 then
-		return 2
-	elseif rebirths >= 1 then
-		return 1
+	local n = 0
+	if rebirths >= 1 then
+		n = 1
 	end
-	return 0
+	if rebirths >= 4 then
+		n = 2
+	end
+	if rebirths >= 8 then
+		n = 3
+	end
+	if rebirths >= 10 then
+		n = 4
+	end
+	if rebirths >= 14 then
+		n = 5
+	end
+	if rebirths >= 18 then
+		n = 6
+	end
+	return n
 end
 
 function GameConfig.MaxHatchCount(rebirths: number, ownsHatch8x: boolean?): number
@@ -104,16 +121,32 @@ GameConfig.Eggs = {
 		Odds = { 0, 40, 35, 18, 6.2, 0.8 }, Color = Color3.fromRGB(130, 205, 110), Pedestal = "MarshEggPedestal", Area = "Marsh" },
 	{ Id = "Moon", Name = "Moon Egg", Prefix = "Moon ", BasePrice = 150000, Growth = 1.2, RequiredRebirths = 4, ValueMult = 30,
 		Odds = { 0, 0, 45, 38, 15, 2 }, Color = Color3.fromRGB(150, 165, 255), Pedestal = "MoonEggPedestal", Area = "Lagoon" },
+	-- second act, appended so existing unit codes never change. Epic floor, Secret stays 4%.
+	{ Id = "Petal", Name = "Petal Egg", Prefix = "Petal ", BasePrice = 50000000, Growth = 1.2, RequiredRebirths = 10, ValueMult = 120,
+		Odds = { 0, 0, 0, 55, 41, 4 }, Color = Color3.fromRGB(255, 170, 200), Pedestal = "PetalEggPedestal", Area = "Petal" },
+	{ Id = "Coral", Name = "Coral Egg", Prefix = "Coral ", BasePrice = 400000000, Growth = 1.2, RequiredRebirths = 14, ValueMult = 240,
+		Odds = { 0, 0, 0, 50, 46, 4 }, Color = Color3.fromRGB(255, 120, 110), Pedestal = "CoralEggPedestal", Area = "Coral" },
+	{ Id = "Aurora", Name = "Aurora Egg", Prefix = "Aurora ", BasePrice = 2500000000, Growth = 1.2, RequiredRebirths = 18, ValueMult = 480,
+		Odds = { 0, 0, 0, 45, 51, 4 }, Color = Color3.fromRGB(150, 230, 255), Pedestal = "AuroraEggPedestal", Area = "Aurora" },
 } :: { Egg }
 
 -- Pond areas: islands across a bridge, opened with a one-time coin unlock at the gate (kept through rebirth).
 GameConfig.Areas = {
 	{ Id = "Marsh", Name = "Lily Marsh", RequiredRebirths = 2, UnlockCost = 750000, Center = Vector3.new(265, 4, 0), Radius = 62,
 		SellBonus = 1.15, SellPos = Vector3.new(265, 4, -22),
-		Color = Color3.fromRGB(130, 215, 110), Tagline = "Misty reeds and lotus ponds (+15% Sell)" },
+		Color = Color3.fromRGB(130, 215, 110), Tagline = "Misty reeds and lotus ponds (+15% Sell)", Travel = "MARSH" },
 	{ Id = "Lagoon", Name = "Moonlit Lagoon", RequiredRebirths = 4, UnlockCost = 150000000, Center = Vector3.new(-265, 4, 0), Radius = 62,
 		SellBonus = 1.30, SellPos = Vector3.new(-265, 4, -22),
-		Color = Color3.fromRGB(150, 165, 255), Tagline = "Where the frogs glow at night (+30% Sell)" },
+		Color = Color3.fromRGB(150, 165, 255), Tagline = "Where the frogs glow at night (+30% Sell)", Travel = "MOON" },
+	{ Id = "Petal", Name = "Petal Grove", RequiredRebirths = 10, UnlockCost = 25000000000, Center = Vector3.new(0, 4, 280), Radius = 62,
+		SellBonus = 1.45, SellPos = Vector3.new(22, 4, 280),
+		Color = Color3.fromRGB(255, 170, 200), Tagline = "Blossom ponds past the hub (+45% Sell)", Travel = "PETAL" },
+	{ Id = "Coral", Name = "Coral Shelf", RequiredRebirths = 14, UnlockCost = 200000000000, Center = Vector3.new(0, 4, -280), Radius = 62,
+		SellBonus = 1.60, SellPos = Vector3.new(-22, 4, -280),
+		Color = Color3.fromRGB(255, 120, 110), Tagline = "A warm reef under the water (+60% Sell)", Travel = "CORAL" },
+	{ Id = "Aurora", Name = "Aurora Reach", RequiredRebirths = 18, UnlockCost = 1200000000000, Center = Vector3.new(0, 4, 520), Radius = 62,
+		SellBonus = 1.75, SellPos = Vector3.new(22, 4, 520),
+		Color = Color3.fromRGB(150, 230, 255), Tagline = "A sky past the moon (+75% Sell)", Travel = "AURORA" },
 }
 
 -- Server-wide timed World Events
@@ -126,6 +159,12 @@ GameConfig.WorldEvents = {
 		Color = Color3.fromRGB(145, 255, 120), Desc = "Lily Marsh: 2x drop speed + bonus Firefly Pearls!" },
 	{ Id = "LunarEclipse", Name = "Lunar Eclipse", Area = "Lagoon", DropMult = 1.25, ValueMult = 1.4, MutationLuck = 2.0,
 		Color = Color3.fromRGB(175, 140, 255), Desc = "Moonlit Lagoon: 2x Mutation odds + Star Pearls!" },
+	{ Id = "PetalDrift", Name = "Petal Drift", Area = "Petal", DropMult = 2.0, ValueMult = 1, MutationLuck = 1,
+		Color = Color3.fromRGB(255, 170, 200), Desc = "Petal Grove: 2x drop speed + blossom pearls!" },
+	{ Id = "HighTide", Name = "High Tide", Area = "Coral", DropMult = 1, ValueMult = 1.5, MutationLuck = 1,
+		Color = Color3.fromRGB(255, 120, 110), Desc = "Coral Shelf: 1.5x pearl value + tide pearls!" },
+	{ Id = "AuroraVeil", Name = "Aurora Veil", Area = "Aurora", DropMult = 1, ValueMult = 1, MutationLuck = 2.0,
+		Color = Color3.fromRGB(150, 230, 255), Desc = "Aurora Reach: 2x Mutation odds + veil pearls!" },
 }
 
 function GameConfig.WorldEventById(id: string?): any

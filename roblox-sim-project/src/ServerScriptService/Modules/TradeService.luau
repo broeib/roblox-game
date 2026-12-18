@@ -1,8 +1,7 @@
 -- Player-to-player frog trading (server authoritative).
 -- Flow: request -> accept -> both build offers -> both READY -> short review -> both CONFIRM -> atomic swap.
 -- Any offer change clears READY/CONFIRM, so nobody can swap items out at the last second.
--- Frogs can come from Robux-bought luck/coins, so both players need PolicyService IsPaidItemTradingAllowed
--- (set as the TradeAllowed attribute by MonetizationService).
+-- Anyone can trade. A frog from a family the recipient has not unlocked is soft-capped.
 local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -72,9 +71,6 @@ local function canTrade(p: Player): (boolean, string?)
 	end
 	if p:GetAttribute("Ready") ~= true then
 		return false, "is still loading"
-	end
-	if p:GetAttribute("TradeAllowed") ~= true then
-		return false, "can't trade (not available in their region)"
 	end
 	return true
 end

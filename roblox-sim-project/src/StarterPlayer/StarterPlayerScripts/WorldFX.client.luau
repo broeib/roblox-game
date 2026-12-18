@@ -234,7 +234,11 @@ local function refreshSigns()
 		end
 	end
 end
-for _, a in { "Rebirths", "Coins", "Areas", "EggPrice1", "EggPrice2", "EggPrice3", "EggPrice4", "EggPrice5", "EggPrice6" } do
+local signAttrs = { "Rebirths", "Coins", "Areas" }
+for i in GameConfig.Eggs do
+	table.insert(signAttrs, "EggPrice" .. i)
+end
+for _, a in signAttrs do
 	player:GetAttributeChangedSignal(a):Connect(refreshSigns)
 end
 task.spawn(function()

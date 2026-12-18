@@ -70,6 +70,10 @@ function MonetizationService.Prompt(player: Player, kind: any, key: any)
 	end
 	if kind == "pass" then
 		local pass = MonetizationConfig.Passes[key]
+		if pass and pass.Offered == false then
+			Notify:FireClient(player, "info", "That pass has left the shop.")
+			return
+		end
 		if pass and pass.Id ~= 0 then
 			MarketplaceService:PromptGamePassPurchase(player, pass.Id)
 		else
@@ -77,6 +81,10 @@ function MonetizationService.Prompt(player: Player, kind: any, key: any)
 		end
 	elseif kind == "product" then
 		local product = MonetizationConfig.Products[key]
+		if product and product.Offered == false then
+			Notify:FireClient(player, "info", "That item has left the shop.")
+			return
+		end
 		if not product or product.Id == 0 then
 			Notify:FireClient(player, "info", "Coming soon!")
 			return

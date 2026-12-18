@@ -111,25 +111,24 @@ cd roblox-sim-project/tiktok
 ---
 
 ## CREATOR HUB: paste these before you publish
-Creator Hub → Mochi Frogs → **Monetization**. Paste each ID into `ReplicatedStorage.Shared.MonetizationConfig`. While an ID is `0`, its item shows "SOON" in the shop and can't be bought.
+The shop offer is `docs/adr/0010-eggs-are-play.md`. Offer these. While an ID is `0`, its item shows "SOON" and can't be bought.
 
 | Type | Name | Suggested price | Config field |
 |---|---|---|---|
 | Game Pass | 2x Cash | 199 R$ | `Passes.Cash2x.Id` |
-| Game Pass | Auto-Collect | 149 R$ | `Passes.AutoCollect.Id` |
-| Dev Product | Coin Pack | 49 R$ | `Products.CoinPack.Id` |
-| Dev Product | Luck Boost (15 min) | 79 R$ | `Products.LuckBoost.Id` |
-| Dev Product | Rebirth Skip | 99 R$ | `Products.RebirthSkip.Id` |
+| Game Pass | 8x Hatch | 249 R$ | `Passes.Hatch8x.Id` |
 | Dev Product | Cyber Skin | 49 R$ | `Skins[1].Id` |
 | Dev Product | Galaxy Skin | 49 R$ | `Skins[2].Id` |
 | Dev Product | Lava Skin | 49 R$ | `Skins[3].Id` |
 | Dev Product | Diamond Skin | 49 R$ | `Skins[4].Id` |
 | Dev Product | Shadow Skin | 49 R$ | `Skins[5].Id` |
 
+Do not offer Auto-Collect, Plot Slots, Coin Pack, Mega Coin Pack, Luck Boost, or Super Luck. Players who already own Plot Slots keep the 3 pads. A receipt for a product that left the shop still grants what was paid for.
+
 Also before publishing:
 - [ ] **Game Settings → Security → Enable Studio Access to API Services.** This is required to test saving in Studio. Live servers save regardless.
 - [ ] **Places → Max Players = 6.** There are 6 plots. A 7th player would get "Server full - no free plot".
-- [ ] **Maturity questionnaire:** declare **paid random items**, because eggs can be bought with coins and coins can be bought with Robux. Test with **Test → Player Emulator** in a restricted region. The Coin Pack and Luck Boost cards hide themselves there, and the server refuses them.
+- [ ] **Maturity questionnaire:** do not declare paid random items. An Egg is bought with Coins earned in play. Coins are not sold, and no Robux product changes Odds. See `docs/adr/0010-eggs-are-play.md`.
 - [ ] **Data Stores Manager → RTBF Deletion:** add the template `User_{UserId}` for store `MochiFrogs_v1` (scope `global`).
 - [ ] Upload the icon and thumbnail. Set the skin card `Image` IDs.
 - [ ] **Code attribution:** Creator Hub → Analytics → Custom Events → `PromoCodeRedeemed`, broken down by Custom Field 01. That field holds the code, so you can see which TikTok drove installs. Exact totals are in DataStore `PromoCodeTally` (keys are the code names).

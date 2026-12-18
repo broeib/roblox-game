@@ -746,12 +746,6 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 			return false, "NO_COINS"
 		end
 	end
-	local restricted = (not free) and player:GetAttribute("PaidRandomRestricted") == true
-	local postedCode: number? = nil
-	if restricted then
-		local place = (data.LifetimeHatches[egg.Id] or 0) + 1
-		postedCode = GameConfig.ScheduledCode(eggIndex, place)
-	end
 	local cap = GameService.UnitCap(player)
 	local full = #data.Units >= cap
 	local releaseCode = tonumber(opts.release)
@@ -772,7 +766,7 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 		local luck = GameService.LuckMultiplier(player)
 		local hatchedCodes: { number } = {}
 		local totalSpent = 0
-		local batch = if postedCode or free then 1 else wantCount
+		local batch = if free then 1 else wantCount
 		for n = 1, batch do
 			if not free then
 				local price = GameConfig.EggPrice(eggIndex, data.EggsBought[egg.Id] or 0)
@@ -787,20 +781,12 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 				data.EggsBought[egg.Id] = (data.EggsBought[egg.Id] or 0) + 1
 				data.LifetimeHatches[egg.Id] = (data.LifetimeHatches[egg.Id] or 0) + 1
 			end
-			local code: number
-			local tier: number
-			local mutation: number
-			if postedCode then
-				code = postedCode
-				_, tier, mutation = GameConfig.Decode(code)
-			else
-				tier = GameConfig.RollTier(rng, eggIndex, luck)
-				if opts.minTier and tier < opts.minTier then
-					tier = opts.minTier
-				end
-				mutation = GameConfig.RollMutation(rng, "Hatch", luck)
-				code = GameConfig.Encode(eggIndex, tier, mutation)
+			local tier = GameConfig.RollTier(rng, eggIndex, luck)
+			if opts.minTier and tier < opts.minTier then
+				tier = opts.minTier
 			end
+			local mutation = GameConfig.RollMutation(rng, "Hatch", luck)
+			local code = GameConfig.Encode(eggIndex, tier, mutation)
 			table.insert(data.Units, code)
 			table.insert(hatchedCodes, code)
 			data.TotalHatched += 1
@@ -813,8 +799,7 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 				AnalyticsService:LogEconomyEvent(player, Enum.AnalyticsEconomyFlowType.Sink, "Coins", totalSpent, data.Coins, Enum.AnalyticsEconomyTransactionType.Shop.Name, egg.Id)
 			end)
 		end
-		-- Posted hatches do not roll a merge mutation. Free and random hatches still do.
-		local mergeRng = if postedCode then nil else rng
+		local mergeRng = rng
 		local merges = GameService.ApplyMerges(data.Units, mergeRng, luck)
 		for _, m in merges do
 			local _, _, fromM = GameConfig.Decode(m[1])
@@ -853,8 +838,8 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 				bestCode = c
 			end
 			local e, t, mut = GameConfig.Decode(c)
-			-- Banner only for a rolled Secret, Crystal, or Glitch. A posted hatch never raises one.
-			if not postedCode and (t == GameConfig.SecretTier or mut >= 2) then
+			-- Banner only for a rolled Secret, Crystal, or Glitch.
+			if t == GameConfig.SecretTier or mut >= 2 then
 				Notify:FireAllClients("announce", {
 					name = player.DisplayName,
 					code = c,
@@ -878,9 +863,9 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 			isNew = table.find(newCodes, bestCode) ~= nil or #newCodes > 0,
 			newCodes = newCodes,
 			released = released,
-			posted = postedCode ~= nil,
+			posted = false,
 			progress = progress,
-			odds = if postedCode then nil else GameConfig.OutcomePercent(eggIndex, bestTier, bestMut, luck),
+			odds = GameConfig.OutcomePercent(eggIndex, bestTier, bestMut, luck),
 		})
 	end)
 	busy[player] = nil

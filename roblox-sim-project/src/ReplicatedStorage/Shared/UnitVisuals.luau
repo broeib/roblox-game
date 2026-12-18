@@ -18,6 +18,9 @@ local FAMILY = {
 	[4] = { Body = Color3.fromRGB(120, 235, 215), Tint = Color3.fromRGB(140, 255, 235), Material = Enum.Material.SmoothPlastic, Reflectance = 0.2, Glow = Color3.fromRGB(255, 170, 240), Stars = true },
 	[5] = { Body = Color3.fromRGB(110, 195, 95), Tint = Color3.fromRGB(145, 235, 125), Material = Enum.Material.SmoothPlastic, Reflectance = 0.05, Glow = Color3.fromRGB(140, 230, 120) },
 	[6] = { Body = Color3.fromRGB(45, 55, 140), Tint = Color3.fromRGB(130, 165, 255), Material = Enum.Material.SmoothPlastic, Reflectance = 0.15, Glow = Color3.fromRGB(160, 190, 255), Stars = true },
+	[7] = { Body = Color3.fromRGB(255, 160, 195), Tint = Color3.fromRGB(255, 185, 210), Material = Enum.Material.SmoothPlastic, Reflectance = 0.12, Glow = Color3.fromRGB(255, 170, 205) },
+	[8] = { Body = Color3.fromRGB(255, 120, 105), Tint = Color3.fromRGB(255, 150, 130), Material = Enum.Material.SmoothPlastic, Reflectance = 0.18, Glow = Color3.fromRGB(255, 130, 110) },
+	[9] = { Body = Color3.fromRGB(150, 220, 255), Tint = Color3.fromRGB(180, 245, 255), Material = Enum.Material.SmoothPlastic, Reflectance = 0.22, Glow = Color3.fromRGB(170, 255, 220), Stars = true },
 }
 
 -- Applies a vibrant tint to MascotModel at runtime without touching Plugin-only SurfaceAppearance.ColorMap.
@@ -168,6 +171,12 @@ local function addAccessories(m: Model, eggIndex: number, tier: number, isMesh: 
 	elseif eggIndex == 6 then -- Moon: glowing crescent moon overhead
 		mkPart({ Name = "MoonOrb", Shape = Enum.PartType.Ball, Size = Vector3.new(0.75, 0.75, 0.22), Material = Enum.Material.Neon, Color = Color3.fromRGB(190, 215, 255), CFrame = CFrame.new(center.X, topY + 0.65, center.Z) }, fx)
 		mkPart({ Name = "MoonShadow", Shape = Enum.PartType.Ball, Size = Vector3.new(0.62, 0.62, 0.26), Material = Enum.Material.SmoothPlastic, Color = Color3.fromRGB(35, 42, 95), CFrame = CFrame.new(center.X + 0.22, topY + 0.72, center.Z - 0.02) }, fx)
+	elseif eggIndex == 7 then -- Petal: blossom on top
+		mkPart({ Name = "PetalBloom", Shape = Enum.PartType.Ball, Size = Vector3.new(0.7, 0.45, 0.7), Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 150, 190), CFrame = CFrame.new(center.X, topY + 0.35, center.Z) }, fx)
+	elseif eggIndex == 8 then -- Coral: a small branch
+		mkPart({ Name = "CoralBranch", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.9, 0.28, 0.28), Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 110, 100), CFrame = CFrame.new(center.X, topY + 0.4, center.Z) * CFrame.Angles(0, 0, math.rad(70)) }, fx)
+	elseif eggIndex == 9 then -- Aurora: a pale band overhead
+		mkPart({ Name = "AuroraBand", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, 2.4, 2.4), Material = Enum.Material.Neon, Color = Color3.fromRGB(160, 255, 220), Transparency = 0.35, CFrame = CFrame.new(center.X, topY + 0.7, center.Z) * CFrame.Angles(math.rad(70), 0, math.rad(90)) }, fx)
 	elseif eggIndex == 4 then -- Rainbow: pastel tri-color arc behind the frog
 		local arcColors = { Color3.fromRGB(255, 105, 165), Color3.fromRGB(255, 225, 90), Color3.fromRGB(100, 245, 225) }
 		for idx, col in arcColors do

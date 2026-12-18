@@ -8,4 +8,4 @@ Now the Egg hatches first, Merges run, and then the weakest unlocked Frogs are R
 
 Lowest Pearl value is not always least wanted, so Locked Frogs never leave. A Plot where every Frog is Locked refuses the Hatch before any Coins are spent. A Frog named in the request still leaves first, as before.
 
-The cap is 12 frogs. The Plot Slots pass raises it to 15, and Rebirth 10 adds one more. The Release rule uses that player's cap.
+The cap is 12 frogs, and Rebirth 10 adds one more. The Plot Slots pass has left the shop. Players who already own it keep 3 more, and the Release rule uses that player's cap.

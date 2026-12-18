@@ -11,7 +11,7 @@ A creature on a player's Plot, defined by its Egg Family, Tier, and optional Mut
 _Avoid_: Pet, unit, pull
 
 **Plot**:
-The active lily-pad grid where a player's Frogs sit and drop Pearls during a run (holds at most 12, or 15 with the Plot Slots pass, plus +1 at Rebirth 10).
+The active lily-pad grid where a player's Frogs sit and drop Pearls during a run (holds at most 12, plus 1 at Rebirth 10). Players who already own the retired Plot Slots pass keep 3 more.
 _Avoid_: Base, inventory, island
 
 **Sanctuary**:
@@ -41,7 +41,7 @@ A coin purchase that hatches a Frog (or up to 3/8 with Multi-Hatch).
 _Avoid_: Crate, spin, chest, roll
 
 **Egg Family**:
-A themed lineage of Frogs (Frog, Golden, Marsh, Cosmic, Moon, Rainbow) with its own value multiplier, visual identity, and unlock gate.
+A themed lineage of Frogs (Frog, Golden, Marsh, Cosmic, Moon, Rainbow, Petal, Coral, Aurora) with its own value multiplier, visual identity, and unlock gate.
 _Avoid_: Egg Type, Egg Tier
 
 **Hatch**:
@@ -57,16 +57,12 @@ An optional permanent modifier on a Frog: Shiny, Crystal, or Glitch. A Frog can 
 _Avoid_: Aura, skin (a skin is a cosmetic the player equips)
 
 **Merge**:
-Three Frogs that share an Egg Family, Tier, and Mutation become one Frog of the next Tier. Secret is never a merge result. A random Hatch can roll a stronger Mutation onto the result; a Posted Hatch keeps the Mutation the three already shared.
+Three Frogs that share an Egg Family, Tier, and Mutation become one Frog of the next Tier. Secret is never a merge result. A Hatch can roll a stronger Mutation onto the result.
 _Avoid_: Fuse, craft
 
 **Duplicate**:
 A hatched Frog that matches Frogs already on the Plot. It is progress toward a Merge, and the Hatch says how many of the three you have.
 _Avoid_: Loss, consolation, dupe
-
-**Posted Hatch**:
-A Hatch bought by a player who cannot use paid random items. The Frog comes from that Egg's fixed schedule and is named before Coins are spent. It does not roll.
-_Avoid_: Pity, bonus roll, guaranteed legendary
 
 **Release**:
 Removing a Frog from the Plot. A Hatch on a full Plot automatically releases the weakest unlocked Frogs until the Plot is back at the cap; a player can also release an unlocked Frog by hand from the Frog Manager.
@@ -95,15 +91,15 @@ The chance of each Frog an Egg can hatch. Every combination of Tier and Mutation
 _Avoid_: Rate
 
 **Banner**:
-A server-wide announcement that a player rolled a Secret, a Crystal, or a Glitch. It quotes the Odds of that roll. A Legendary, a Shiny, or a Posted Hatch does not raise one.
+A server-wide announcement that a player rolled a Secret, a Crystal, or a Glitch. It quotes the Odds of that roll. A Legendary or a Shiny does not raise one.
 _Avoid_: Jackpot call, global chat spam
 
 **Area**:
-An unlockable pond island beyond the Hub featuring its own Egg Family, atmosphere, local Sell Ring bonus, and World Events.
+An unlockable pond island beyond the Hub (Lily Marsh, Moonlit Lagoon, Petal Grove, Coral Shelf, Aurora Reach) with its own Egg Family, atmosphere, local Sell Ring bonus, and World Event.
 _Avoid_: Zone, Biome, World
 
 **World Event**:
-A timed server-wide event in the Hub or an Area (such as Golden Rain, Firefly Swarm, or Lunar Eclipse) that temporarily boosts drop speed, Mutation odds, or spawns bonus catchable Pearls.
+A timed server-wide event in the Hub or an Area (Golden Rain, Firefly Swarm, Lunar Eclipse, Petal Drift, High Tide, Aurora Veil) that temporarily boosts drop speed, Pearl value, or Mutation odds, or spawns bonus catchable Pearls.
 _Avoid_: Weather, Raid, Mini-event
 
 ### Trading

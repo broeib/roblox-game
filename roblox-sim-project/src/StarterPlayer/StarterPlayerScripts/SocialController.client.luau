@@ -542,13 +542,6 @@ local function rebuildList()
 		})
 		return
 	end
-	if player:GetAttribute("TradeAllowed") ~= true then
-		label(listScroll, {
-			Text = "Trading isn't available for your account.",
-			Size = UDim2.new(1, -10, 0, 50),
-			TextColor3 = GREY,
-		})
-	end
 	for i, p in others do
 		local row = Instance.new("Frame")
 		row.LayoutOrder = i
