@@ -1,7 +1,10 @@
 --!strict
 -- Single source of truth for Mochi Frogs tuning (pacing tuned by simulation).
--- Units are stored as numeric codes: mutation * 100 + eggIndex * 10 + tier
--- (e.g. 11 = Common Frog, 25 = Legendary Golden, 125 = Shiny Legendary Golden). Old saves have mutation 0.
+-- Units are stored as numeric codes.
+-- Families 1-9: mutation * 100 + eggIndex * 10 + tier
+-- (e.g. 11 = Common Frog, 25 = Legendary Golden, 125 = Shiny Legendary Golden).
+-- Families 10+: 1000 * block + mutation * 100 + localIndex * 10 + tier.
+-- Old saves stay on the first scheme. A code under 10 is a legacy plain tier.
 local GameConfig = {}
 
 GameConfig.GameName = "Mochi Frogs"
@@ -22,13 +25,19 @@ GameConfig.SellRadius = 8
 GameConfig.RebirthCosts = {
 	1e3, 85e3, 2e6, 220e6, 550e6, 1.8e9, 6.5e9, 10e9, 15e9, 20e9,
 	60e9, 80e9, 110e9, 150e9, 400e9, 540e9, 730e9, 980e9, 2.6e12, 3.5e12,
-	4.7e12, 6.3e12, 8.5e12, 11e12, 15e12, 20e12, 27e12, 36e12, 49e12, 66e12,
+	4.7e12, 6.3e12,
+	-- Honey Hollow opens at Rebirth 22 (~2.2x income). These four runs use that egg.
+	1.87e13, 2.42e13, 3.3e13, 4.4e13,
+	-- Mist Atoll opens at Rebirth 26, another ~2.2x. The last of these buys Rebirth 30.
+	1.31e14, 1.74e14, 2.37e14, 3.19e14,
+	-- Starfruit Grove opens at Rebirth 30. This is the first run on that egg.
+	9.5e14,
 }
 GameConfig.RebirthCostTail = 1.35 -- growth per rebirth after the table ends
 GameConfig.RebirthBaseCost = GameConfig.RebirthCosts[1]
 GameConfig.RebirthMultiplierStep = 0.6
 
--- Rebirth milestone unlocks. Slots: R1, R4, R8, then one on each second-act gate.
+-- Rebirth milestone unlocks. One Sanctuary slot on each gate below.
 GameConfig.RebirthMilestones = {
 	[1] = "Sanctuary Slot #1 + Golden Egg",
 	[2] = "3x Multi-Hatch + Lily Marsh Gate",
@@ -40,27 +49,20 @@ GameConfig.RebirthMilestones = {
 	[10] = "+1 Plot Pad + Petal Grove + Sanctuary Slot #4",
 	[14] = "Coral Shelf + Sanctuary Slot #5",
 	[18] = "Aurora Reach + Sanctuary Slot #6",
+	[22] = "Honey Hollow + Sanctuary Slot #7",
+	[26] = "Mist Atoll + Sanctuary Slot #8",
+	[30] = "Starfruit Grove + Sanctuary Slot #9",
 }
+
+-- One Sanctuary pedestal per gate. Order is the unlock, not a formula.
+local SANCTUARY_GATES = { 1, 4, 8, 10, 14, 18, 22, 26, 30 }
 
 function GameConfig.SanctuarySlots(rebirths: number): number
 	local n = 0
-	if rebirths >= 1 then
-		n = 1
-	end
-	if rebirths >= 4 then
-		n = 2
-	end
-	if rebirths >= 8 then
-		n = 3
-	end
-	if rebirths >= 10 then
-		n = 4
-	end
-	if rebirths >= 14 then
-		n = 5
-	end
-	if rebirths >= 18 then
-		n = 6
+	for _, gate in SANCTUARY_GATES do
+		if rebirths >= gate then
+			n += 1
+		end
 	end
 	return n
 end
@@ -128,6 +130,13 @@ GameConfig.Eggs = {
 		Odds = { 0, 0, 0, 50, 46, 4 }, Color = Color3.fromRGB(255, 120, 110), Pedestal = "CoralEggPedestal", Area = "Coral" },
 	{ Id = "Aurora", Name = "Aurora Egg", Prefix = "Aurora ", BasePrice = 2500000000, Growth = 1.2, RequiredRebirths = 18, ValueMult = 480,
 		Odds = { 0, 0, 0, 45, 51, 4 }, Color = Color3.fromRGB(150, 230, 255), Pedestal = "AuroraEggPedestal", Area = "Aurora" },
+	-- third act, appended so families 1-9 keep their codes. Epic floor, Secret stays 4%.
+	{ Id = "Honey", Name = "Honey Egg", Prefix = "Honey ", BasePrice = 25000000000, Growth = 1.2, RequiredRebirths = 22, ValueMult = 960,
+		Odds = { 0, 0, 0, 40, 56, 4 }, Color = Color3.fromRGB(255, 186, 70), Pedestal = "HoneyEggPedestal", Area = "Honey" },
+	{ Id = "Mist", Name = "Mist Egg", Prefix = "Mist ", BasePrice = 170000000000, Growth = 1.2, RequiredRebirths = 26, ValueMult = 1920,
+		Odds = { 0, 0, 0, 35, 61, 4 }, Color = Color3.fromRGB(210, 205, 235), Pedestal = "MistEggPedestal", Area = "Mist" },
+	{ Id = "Star", Name = "Starfruit Egg", Prefix = "Star ", BasePrice = 1250000000000, Growth = 1.2, RequiredRebirths = 30, ValueMult = 3840,
+		Odds = { 0, 0, 0, 30, 66, 4 }, Color = Color3.fromRGB(190, 220, 80), Pedestal = "StarEggPedestal", Area = "Star" },
 } :: { Egg }
 
 -- Pond areas: islands across a bridge, opened with a one-time coin unlock at the gate (kept through rebirth).
@@ -147,6 +156,15 @@ GameConfig.Areas = {
 	{ Id = "Aurora", Name = "Aurora Reach", RequiredRebirths = 18, UnlockCost = 1200000000000, Center = Vector3.new(0, 4, 520), Radius = 62,
 		SellBonus = 1.75, SellPos = Vector3.new(22, 4, 520),
 		Color = Color3.fromRGB(150, 230, 255), Tagline = "A sky past the moon (+75% Sell)", Travel = "AURORA" },
+	{ Id = "Honey", Name = "Honey Hollow", RequiredRebirths = 22, UnlockCost = 8400000000000, Center = Vector3.new(0, 4, 760), Radius = 62,
+		SellBonus = 1.90, SellPos = Vector3.new(22, 4, 760),
+		Color = Color3.fromRGB(255, 186, 70), Tagline = "Amber ponds and dripping combs (+90% Sell)", Travel = "HONEY" },
+	{ Id = "Mist", Name = "Mist Atoll", RequiredRebirths = 26, UnlockCost = 59000000000000, Center = Vector3.new(0, 4, 1000), Radius = 62,
+		SellBonus = 2.05, SellPos = Vector3.new(22, 4, 1000),
+		Color = Color3.fromRGB(200, 195, 230), Tagline = "A pale fog past the aurora (+105% Sell)", Travel = "MIST" },
+	{ Id = "Star", Name = "Starfruit Grove", RequiredRebirths = 30, UnlockCost = 430000000000000, Center = Vector3.new(0, 4, 1240), Radius = 62,
+		SellBonus = 2.20, SellPos = Vector3.new(22, 4, 1240),
+		Color = Color3.fromRGB(190, 220, 80), Tagline = "An orchard under a warm night (+120% Sell)", Travel = "STAR" },
 }
 
 -- Server-wide timed World Events
@@ -165,6 +183,12 @@ GameConfig.WorldEvents = {
 		Color = Color3.fromRGB(255, 120, 110), Desc = "Coral Shelf: 1.5x pearl value + tide pearls!" },
 	{ Id = "AuroraVeil", Name = "Aurora Veil", Area = "Aurora", DropMult = 1, ValueMult = 1, MutationLuck = 2.0,
 		Color = Color3.fromRGB(150, 230, 255), Desc = "Aurora Reach: 2x Mutation odds + veil pearls!" },
+	{ Id = "HoneyDrip", Name = "Honey Drip", Area = "Honey", DropMult = 1.5, ValueMult = 1.25, MutationLuck = 1,
+		Color = Color3.fromRGB(255, 186, 70), Desc = "Honey Hollow: 1.5x drop speed & 1.25x pearl value + honey pearls!" },
+	{ Id = "MistShroud", Name = "Mist Shroud", Area = "Mist", DropMult = 1, ValueMult = 1, MutationLuck = 2.0,
+		Color = Color3.fromRGB(200, 195, 230), Desc = "Mist Atoll: 2x Mutation odds + mist pearls!" },
+	{ Id = "Starfall", Name = "Starfall", Area = "Star", DropMult = 2.0, ValueMult = 1, MutationLuck = 1,
+		Color = Color3.fromRGB(190, 220, 80), Desc = "Starfruit Grove: 2x drop speed + star pearls!" },
 }
 
 function GameConfig.WorldEventById(id: string?): any
@@ -251,12 +275,29 @@ function GameConfig.Decode(code: number): (number, number, number)
 	if code < 10 then
 		return 1, code, 0 -- legacy save: plain tier
 	end
+	local block = 0
+	if code >= 1000 then
+		block = math.floor(code / 1000)
+		code = code % 1000
+	end
 	local rest = code % 100
-	return math.floor(rest / 10), rest % 10, math.floor(code / 100)
+	return math.floor(rest / 10) + block * 9, rest % 10, math.floor(code / 100)
 end
 
 function GameConfig.Encode(eggIndex: number, tier: number, mutation: number?): number
-	return (mutation or 0) * 100 + eggIndex * 10 + tier
+	local mut = mutation or 0
+	if eggIndex <= 9 then
+		return mut * 100 + eggIndex * 10 + tier
+	end
+	local block = math.floor((eggIndex - 1) / 9)
+	local localIndex = ((eggIndex - 1) % 9) + 1
+	return block * 1000 + mut * 100 + localIndex * 10 + tier
+end
+
+-- Index key for the unmutated frog. Families 1-9 match code % 100. Later families do not.
+function GameConfig.BaseCode(code: number): number
+	local eggIndex, tier = GameConfig.Decode(code)
+	return GameConfig.Encode(eggIndex, tier, 0)
 end
 
 function GameConfig.Mutation(code: number): any
