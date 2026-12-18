@@ -433,25 +433,78 @@ tpList.FillDirection = Enum.FillDirection.Horizontal
 tpList.HorizontalAlignment = Enum.HorizontalAlignment.Center
 tpList.VerticalAlignment = Enum.VerticalAlignment.Center
 tpList.Padding = UDim.new(0, 6)
+tpList.SortOrder = Enum.SortOrder.LayoutOrder
 tpList.Parent = tpBar
-local tpButtons: { [string]: TextButton } = {}
-local tpDefs = {
-	{ id = "Plot", label = "PLOT", color = GREEN },
-	{ id = "Sell", label = "SELL", color = GOLD },
-}
-for _, area in GameConfig.Areas do
-	table.insert(tpDefs, { id = area.Id, label = area.Travel or string.upper(area.Id), color = area.Color })
-end
-tpBar.Size = UDim2.fromOffset(64 * #tpDefs + 16, 42)
-for _, def in tpDefs do
-	local tb = button(tpBar, "TP_" .. def.id, def.label, def.color, UDim2.fromOffset(64, 32))
-	tb.ZIndex = 11;
-	(tb :: any).Title.ZIndex = 12
-	tb.Activated:Connect(function()
-		sfx("Coin", 1.3)
-		TeleportRemote:FireServer(def.id)
-	end)
-	tpButtons[def.id] = tb
+local Extra: { [string]: any } = {}
+do
+	local tpFixedDefs = {
+		{ id = "Plot", label = "PLOT", color = GREEN, width = 64 },
+		{ id = "Sell", label = "SELL", color = GOLD, width = 64 },
+	}
+	local lastTpKey: string? = nil
+	function Extra.rebuildFastTravel()
+		local areasStr = tostring(player:GetAttribute("Areas") or "")
+		local rebirths = player:GetAttribute("Rebirths") or 0
+		local key = areasStr .. "|" .. tostring(rebirths)
+		if key == lastTpKey then
+			return
+		end
+		lastTpKey = key
+		for _, c in tpBar:GetChildren() do
+			if c:IsA("TextButton") then
+				c:Destroy()
+			end
+		end
+		local openAreas: { [string]: boolean } = {}
+		for id in string.gmatch(areasStr, "[^,]+") do
+			openAreas[id] = true
+		end
+		local nextLocked: any = nil
+		for _, area in GameConfig.Areas do
+			if not openAreas[area.Id] then
+				if not nextLocked or area.RequiredRebirths < nextLocked.RequiredRebirths then
+					nextLocked = area
+				end
+			end
+		end
+		local order = 0
+		local totalW = 0
+		local count = 0
+		local function addTpButton(id: string, text: string, color: Color3, width: number, locked: boolean?)
+			order += 1
+			count += 1
+			totalW += width
+			local tb = button(tpBar, "TP_" .. id, text, color, UDim2.fromOffset(width, 32))
+			tb.LayoutOrder = order
+			tb.ZIndex = 11
+			local titleLbl = (tb :: any).Title :: TextLabel
+			titleLbl.ZIndex = 12
+			if locked then
+				titleLbl.TextColor3 = Color3.fromRGB(215, 210, 230)
+				local st = tb:FindFirstChildOfClass("UIStroke")
+				if st then
+					st.Color = Color3.fromRGB(70, 60, 85)
+				end
+			end
+			tb.Activated:Connect(function()
+				sfx("Coin", locked and 0.7 or 1.3)
+				TeleportRemote:FireServer(id)
+			end)
+		end
+		for _, def in tpFixedDefs do
+			addTpButton(def.id, def.label, def.color, def.width, false)
+		end
+		for _, area in GameConfig.Areas do
+			if openAreas[area.Id] then
+				addTpButton(area.Id, area.Travel or string.upper(area.Id), area.Color, 64, false)
+			end
+		end
+		if nextLocked then
+			local travelName = nextLocked.Travel or string.upper(nextLocked.Id)
+			addTpButton(nextLocked.Id, string.format("🔒 %s · R%d", travelName, nextLocked.RequiredRebirths), Color3.fromRGB(95, 90, 110), 112, true)
+		end
+		tpBar.Size = UDim2.fromOffset(totalW + math.max(0, count - 1) * 6 + 16, 42)
+	end
 end
 
 ---------------------------------------------------------------- top bar
@@ -586,7 +639,7 @@ local function showToast(text: string, color: Color3?, hold: number?)
 end
 
 local floatSlot = 0
-local function floatText(text: string, color: Color3, y: number?)
+local function floatText(text: string, color: Color3, y: number?, big: boolean?)
 	-- cycle through 3 lanes so rapid popups (standing in the sell ring) don't pile up
 	floatSlot = (floatSlot % 3) + 1
 	local lane = ({ 0, -0.13, 0.13 })[floatSlot]
@@ -594,7 +647,7 @@ local function floatText(text: string, color: Color3, y: number?)
 		Text = text,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5 + lane + (math.random() - 0.5) * 0.04, (y or 0.5) + (math.random() - 0.5) * 0.04),
-		Size = UDim2.fromOffset(320, 56),
+		Size = big and UDim2.fromOffset(440, 72) or UDim2.fromOffset(320, 56),
 		TextColor3 = color,
 		ZIndex = 15,
 	})
@@ -603,7 +656,7 @@ local function floatText(text: string, color: Color3, y: number?)
 	if st then
 		st.Thickness = 3.5
 	end
-	bump(l, 1.4)
+	bump(l, big and 1.65 or 1.4)
 	local t = TweenService:Create(l, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Position = l.Position - UDim2.fromScale(0, 0.12),
 	})
@@ -616,6 +669,36 @@ local function floatText(text: string, color: Color3, y: number?)
 	t.Completed:Once(function()
 		l:Destroy()
 	end)
+end
+
+-- Merge Chain light HUD chip (sits cleanly above the bottom Fast-Travel bar)
+do
+	local mergeChip = Instance.new("Frame")
+	mergeChip.Name = "MergeChainChip"
+	mergeChip.AnchorPoint = Vector2.new(0.5, 1)
+	mergeChip.Position = UDim2.new(0.5, 0, 1, -62)
+	mergeChip.Size = UDim2.fromOffset(300, 32)
+	mergeChip.BackgroundColor3 = DARK
+	mergeChip.BackgroundTransparency = 0.15
+	mergeChip.Visible = false
+	mergeChip.ZIndex = 12
+	corner(mergeChip, 16)
+	stroke(mergeChip, PINK, 2.5)
+	mergeChip.Parent = gui
+	local mergeChipLabel = label(mergeChip, {
+		Name = "Text",
+		Text = "",
+		Size = UDim2.new(1, -20, 1, -6),
+		Position = UDim2.fromOffset(10, 3),
+		TextColor3 = Color3.fromRGB(255, 220, 240),
+		ZIndex = 13,
+	})
+	Extra.mergeChip = mergeChip
+	Extra.mergeChipLabel = mergeChipLabel
+	Extra.mergeChainUntil = 0
+	Extra.mergeChainSteps = 0
+	Extra.mergeChainPct = 0
+	Extra.runawaySpawnToasts = 0
 end
 
 -- coins (or pearls) fly from the screen centre into a counter icon
@@ -924,8 +1007,18 @@ autoBtn.Activated:Connect(function()
 	refresh()
 end)
 
-local rebirthBtn = button(right, "Rebirth", "REBIRTH", Color3.fromRGB(130, 220, 120), UDim2.fromOffset(246, 80))
-rebirthBtn.LayoutOrder = 3
+do
+	local rebirthRow = Instance.new("Frame")
+	rebirthRow.Name = "RebirthRow"
+	rebirthRow.LayoutOrder = 3
+	rebirthRow.Size = UDim2.fromOffset(246, 80)
+	rebirthRow.BackgroundTransparency = 1
+	rebirthRow.Parent = right
+	Extra.rebirthRow = rebirthRow
+end
+
+local rebirthBtn = button(Extra.rebirthRow, "Rebirth", "REBIRTH", Color3.fromRGB(130, 220, 120), UDim2.fromOffset(178, 80))
+rebirthBtn.Position = UDim2.fromOffset(0, 0)
 local rebirthTitle = (rebirthBtn :: any).Title :: TextLabel
 rebirthTitle.Size = UDim2.new(1, -16, 0.5, 0)
 local rebirthBar = Instance.new("Frame")
@@ -944,6 +1037,12 @@ rebirthFill.Parent = rebirthBar
 local rebirthText = label(rebirthBar, { Name = "Text", Text = "0 / 2.5K", Size = UDim2.fromScale(1, 1), ZIndex = 2 })
 local rebirthStroke = rebirthBtn:FindFirstChildOfClass("UIStroke") :: UIStroke
 local rebirthReady = false
+
+do
+	local roadBtn = button(Extra.rebirthRow, "RebirthRoad", "ROAD", GOLD, UDim2.fromOffset(62, 80))
+	roadBtn.Position = UDim2.fromOffset(184, 0)
+	Extra.roadBtn = roadBtn
+end
 
 ---------------------------------------------------------------- odds panel
 local oddsPanel = Instance.new("Frame")
@@ -2515,11 +2614,11 @@ do
 	end)
 end
 
----------------------------------------------------------------- WELCOME BACK + REBIRTH CONFIRM
-local welcome = modal("WelcomePanel", 480, 270, "Welcome back!", GOLD)
-local welcomeText = label(welcome, { Text = "", Size = UDim2.new(1, -40, 0, 90), Position = UDim2.fromOffset(20, 70), TextWrapped = true, ZIndex = 41 })
+---------------------------------------------------------------- WELCOME BACK + REBIRTH CONFIRM + LANDMARK + REBIRTH ROAD
+local welcome = modal("WelcomePanel", 480, 310, "Welcome back!", GOLD)
+local welcomeText = label(welcome, { Text = "", Size = UDim2.new(1, -40, 0, 128), Position = UDim2.fromOffset(20, 68), TextWrapped = true, ZIndex = 41 })
 local welcomeBtn = button(welcome, "Collect", "COLLECT!", GREEN, UDim2.new(1, -40, 0, 60))
-welcomeBtn.Position = UDim2.fromOffset(20, 186)
+welcomeBtn.Position = UDim2.fromOffset(20, 224)
 welcomeBtn.ZIndex = 41;
 (welcomeBtn :: any).Title.ZIndex = 42
 welcomeBtn.Activated:Connect(function()
@@ -2527,6 +2626,217 @@ welcomeBtn.Activated:Connect(function()
 	sfx("Sell")
 	burstInto(coinIcon, GOLD, 12)
 end)
+
+do
+	(function()
+		local landmarkModal = modal("LandmarkPanel", 520, 340, "Your pond grew!", GOLD)
+		local landmarkBody = label(landmarkModal, { Text = "", Size = UDim2.new(1, -44, 0, 160), Position = UDim2.fromOffset(22, 68), TextWrapped = true, TextColor3 = Color3.fromRGB(255, 240, 190), ZIndex = 41 })
+		local landmarkBtn = button(landmarkModal, "CloseLandmark", "AWESOME!", GREEN, UDim2.new(1, -44, 0, 60))
+		landmarkBtn.Position = UDim2.fromOffset(22, 254)
+		landmarkBtn.ZIndex = 41;
+		(landmarkBtn :: any).Title.ZIndex = 42
+		landmarkBtn.Activated:Connect(function()
+			closeModal()
+			sfx("Coin", 1.35)
+		end)
+		Extra.landmarkModal = landmarkModal
+		Extra.landmarkBody = landmarkBody
+
+		local roadModal = modal("RebirthRoadPanel", 620, 560, "Rebirth Road", GOLD)
+		local roadNextBar = Instance.new("Frame")
+		roadNextBar.Name = "NextLandmarkBar"
+		roadNextBar.Position = UDim2.fromOffset(18, 62)
+		roadNextBar.Size = UDim2.new(1, -36, 0, 38)
+		roadNextBar.BackgroundColor3 = Color3.fromRGB(72, 54, 42)
+		roadNextBar.ZIndex = 41
+		corner(roadNextBar, 12)
+		stroke(roadNextBar, GOLD, 2)
+		roadNextBar.Parent = roadModal
+		local roadNextLabel = label(roadNextBar, {
+			Name = "Text",
+			Text = "",
+			Size = UDim2.new(1, -20, 1, -6),
+			Position = UDim2.fromOffset(10, 3),
+			TextColor3 = GOLD,
+			ZIndex = 42,
+		})
+		local roadScroll = Instance.new("ScrollingFrame")
+		roadScroll.Name = "RoadList"
+		roadScroll.Position = UDim2.fromOffset(18, 108)
+		roadScroll.Size = UDim2.new(1, -36, 1, -124)
+		roadScroll.BackgroundTransparency = 1
+		roadScroll.BorderSizePixel = 0
+		roadScroll.ScrollBarThickness = 8
+		roadScroll.AutomaticCanvasSize = Enum.AutomaticSize.None
+		roadScroll.CanvasSize = UDim2.new()
+		roadScroll.ZIndex = 41
+		roadScroll.Parent = roadModal
+		local roadListLayout = Instance.new("UIListLayout")
+		roadListLayout.Padding = UDim.new(0, 8)
+		roadListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		roadListLayout.Parent = roadScroll
+		Extra.roadModal = roadModal
+
+		local landmarkByRebirth: { [number]: any } = {}
+		for _, lm in GameConfig.Landmarks do
+			landmarkByRebirth[lm.Rebirth] = lm
+		end
+
+		local function rebuildRebirthRoad()
+			for _, ch in roadScroll:GetChildren() do
+				if ch:IsA("GuiObject") then
+					ch:Destroy()
+				end
+			end
+			local current = player:GetAttribute("Rebirths") or 0
+			local nextLandmark: any = nil
+			for _, lm in GameConfig.Landmarks do
+				if lm.Rebirth > current and (not nextLandmark or lm.Rebirth < nextLandmark.Rebirth) then
+					nextLandmark = lm
+				end
+			end
+			if nextLandmark then
+				roadNextLabel.Text = string.format("★ Next Landmark: %s at Rebirth %d", nextLandmark.Name, nextLandmark.Rebirth)
+			else
+				roadNextLabel.Text = "★ All Landmarks unlocked!"
+			end
+
+			local maxRb = math.max(20, current + 6)
+			local yCursor = 0
+			local nextRowY = 0
+			local pad = 8
+			for n = 1, maxRb do
+				local entries = GameConfig.RoadEntries(n)
+				local lm = landmarkByRebirth[n]
+				local reached = n <= current
+				local isNext = n == current + 1
+				local rowH = lm and 88 or 48
+				if isNext then
+					nextRowY = yCursor
+				end
+
+				local row = Instance.new("Frame")
+				row.Name = "R" .. n
+				row.LayoutOrder = n
+				row.Size = UDim2.new(1, -12, 0, rowH)
+				row.ZIndex = 42
+				corner(row, lm and 16 or 12)
+
+				if lm then
+					row.BackgroundColor3 = if isNext then Color3.fromRGB(115, 86, 44) elseif reached then Color3.fromRGB(56, 46, 56) else Color3.fromRGB(92, 68, 38)
+					stroke(row, if reached then Color3.fromRGB(130, 110, 80) else GOLD, isNext and 3.5 or 3)
+					label(row, {
+						Text = (reached and "✓ " or "") .. "R" .. n,
+						Size = UDim2.fromOffset(76, 36),
+						Position = UDim2.fromOffset(10, 10),
+						TextColor3 = if reached then GREY else GOLD,
+						ZIndex = 43,
+					})
+					label(row, {
+						Text = "★ " .. lm.Name,
+						Size = UDim2.new(1, -184, 0, 34),
+						Position = UDim2.fromOffset(92, 8),
+						TextXAlignment = Enum.TextXAlignment.Left,
+						TextColor3 = if reached then Color3.fromRGB(190, 175, 140) else GOLD,
+						ZIndex = 43,
+					})
+					local extras = {}
+					local lmTag = "Landmark: " .. lm.Name
+					for _, e in entries do
+						if e ~= lmTag then
+							table.insert(extras, e)
+						end
+					end
+					local detail = lm.Effect
+					if #extras > 0 then
+						detail ..= "  •  " .. table.concat(extras, " + ")
+					end
+					label(row, {
+						Text = detail,
+						Size = UDim2.new(1, -184, 0, 36),
+						Position = UDim2.fromOffset(92, 44),
+						TextXAlignment = Enum.TextXAlignment.Left,
+						TextWrapped = true,
+						TextColor3 = if reached then GREY else Color3.fromRGB(255, 240, 200),
+						ZIndex = 43,
+					})
+				else
+					row.BackgroundColor3 = if isNext then Color3.fromRGB(68, 96, 70) elseif reached then Color3.fromRGB(48, 38, 62) else Color3.fromRGB(62, 48, 82)
+					stroke(row, if isNext then GREEN elseif reached then INK else Color3.fromRGB(90, 72, 115), isNext and 3 or 2)
+					label(row, {
+						Text = (reached and "✓ " or "") .. "R" .. n,
+						Size = UDim2.fromOffset(76, 32),
+						Position = UDim2.fromOffset(10, 8),
+						TextColor3 = if isNext then GREEN elseif reached then GREY else WHITE,
+						ZIndex = 43,
+					})
+					local text = #entries > 0 and table.concat(entries, " + ") or "—"
+					label(row, {
+						Text = text,
+						Size = UDim2.new(1, -184, 1, -10),
+						Position = UDim2.fromOffset(92, 5),
+						TextXAlignment = Enum.TextXAlignment.Left,
+						TextWrapped = true,
+						TextColor3 = if reached or #entries == 0 then GREY elseif isNext then WHITE else Color3.fromRGB(235, 230, 245),
+						ZIndex = 43,
+					})
+				end
+
+				if isNext then
+					local badge = Instance.new("Frame")
+					badge.Name = "NextBadge"
+					badge.AnchorPoint = Vector2.new(1, 0.5)
+					badge.Position = UDim2.new(1, -10, 0.5, 0)
+					badge.Size = UDim2.fromOffset(74, 30)
+					badge.BackgroundColor3 = GREEN
+					badge.ZIndex = 43
+					corner(badge, 10)
+					stroke(badge, INK, 2)
+					badge.Parent = row
+					label(badge, { Text = "NEXT", Size = UDim2.new(1, -8, 1, -6), Position = UDim2.fromOffset(4, 3), ZIndex = 44 })
+				elseif reached then
+					label(row, {
+						Text = "✓",
+						AnchorPoint = Vector2.new(1, 0.5),
+						Position = UDim2.new(1, -14, 0.5, 0),
+						Size = UDim2.fromOffset(32, 32),
+						TextColor3 = Color3.fromRGB(120, 195, 130),
+						ZIndex = 43,
+					})
+				end
+
+				row.Parent = roadScroll
+				yCursor += rowH + pad
+			end
+			roadScroll.CanvasSize = UDim2.fromOffset(0, math.max(0, yCursor))
+			roadScroll.CanvasPosition = Vector2.new(0, math.max(0, nextRowY - 8))
+			-- one text size per role, so short entries don't balloon next to long ones
+			for _, d in roadScroll:GetDescendants() do
+				if d:IsA("TextLabel") and d.TextScaled and not d:FindFirstChildOfClass("UITextSizeConstraint") then
+					local c = Instance.new("UITextSizeConstraint")
+					c.MaxTextSize = if d.Text == "NEXT" then 18 elseif d.TextColor3 == Color3.fromRGB(255, 215, 90) or d.Text:match("^R%d") then 26 else 22
+					c.Parent = d
+				end
+			end
+		end
+		Extra.rebuildRebirthRoad = rebuildRebirthRoad
+
+		local function openRebirthRoad()
+			rebuildRebirthRoad()
+			showModal(roadModal)
+		end
+		Extra.openRebirthRoad = openRebirthRoad
+
+		Extra.roadBtn.Activated:Connect(function()
+			sfx("Coin", 1.25)
+			if openModal == roadModal then
+				closeModal()
+			else
+				openRebirthRoad()
+			end
+		end)
+	end)()
+end
 
 local confirm = modal("RebirthConfirm", 500, 320, "Rebirth?", Color3.fromRGB(130, 220, 120))
 local confirmText = label(confirm, { Text = "", Size = UDim2.new(1, -40, 0, 140), Position = UDim2.fromOffset(20, 66), TextWrapped = true, ZIndex = 41 })
@@ -2632,15 +2942,9 @@ refresh = function()
 	indexBtn.Visible = doneTut or tut >= 4
 	settingsBtn.Visible = doneTut or tut >= 4
 	tpBar.Visible = doneTut or tut >= 3
-	local openAreas = {}
-	for id in string.gmatch(player:GetAttribute("Areas") or "", "[^,]+") do
-		openAreas[id] = true
-	end
-	for _, area in GameConfig.Areas do
-		local tb = tpButtons[area.Id]
-		if tb then
-			tb.BackgroundColor3 = openAreas[area.Id] and area.Color or GREY
-		end
+	Extra.rebuildFastTravel()
+	if Extra.roadModal and openModal == Extra.roadModal then
+		Extra.rebuildRebirthRoad()
 	end
 
 	-- World Event live banner
@@ -2823,6 +3127,16 @@ RunService.Heartbeat:Connect(function(dt)
 		rebirthStroke.Color = INK:Lerp(GOLD, 0.55 + 0.45 * w)
 		rebirthStroke.Thickness = 3 + 2 * w
 	end
+	if Extra.mergeChainUntil > 0 then
+		local left = math.ceil(Extra.mergeChainUntil - workspace:GetServerTimeNow())
+		if left > 0 then
+			Extra.mergeChip.Visible = true
+			Extra.mergeChipLabel.Text = string.format("MERGE CHAIN x%d  +%d%%  (%ds)", Extra.mergeChainSteps, Extra.mergeChainPct, left)
+		else
+			Extra.mergeChainUntil = 0
+			Extra.mergeChip.Visible = false
+		end
+	end
 	if t - lastSecond > 1 then
 		lastSecond = t
 		local nowS = workspace:GetServerTimeNow()
@@ -2866,15 +3180,16 @@ rebirthBtn.Activated:Connect(function()
 	local coins = player:GetAttribute("Coins") or 0
 	local rcost = player:GetAttribute("RebirthCost") or GameConfig.RebirthBaseCost
 	if coins < rcost then
+		Extra.openRebirthRoad()
 		showToast("Need " .. abbreviate(rcost) .. " coins to rebirth - keep hatching!", RED)
 		return
 	end
 	local rebirths = player:GetAttribute("Rebirths") or 0
 	local nextRb = rebirths + 1
 	local unlockText = ""
-	local milestone = GameConfig.RebirthMilestones[nextRb]
-	if milestone then
-		unlockText = "\nUnlocks: " .. milestone .. "!"
+	local roadEntries = GameConfig.RoadEntries(nextRb)
+	if #roadEntries > 0 then
+		unlockText = "\nUnlocks: " .. table.concat(roadEntries, " + ") .. "!"
 	else
 		for _, e in GameConfig.Eggs do
 			if e.RequiredRebirths == nextRb and not e.Area then
@@ -2990,8 +3305,63 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 		end)
 	elseif kind == "welcome" then
 		welcomeShown = true
-		welcomeText.Text = string.format("Your frogs kept working while you were away (%s).\nThey earned %s coins!", duration(payload.seconds), abbreviate(payload.coins))
+		local body = string.format("Your frogs kept working while you were away (%s).\nThey earned %s coins!", duration(payload.seconds), abbreviate(payload.coins))
+		if payload.capped == true then
+			body ..= "\nOffline earnings are capped at 25% of your next Rebirth. Catch Runaway Pearls to earn more while you play!"
+		end
+		welcomeText.Text = body
 		showModal(welcome)
+	elseif kind == "landmark" then
+		stinger("Rebirth", 2.4)
+		confetti(90)
+		local lines = {}
+		if type(payload) == "table" then
+			for _, lm in payload do
+				if type(lm) == "table" then
+					table.insert(lines, string.format("★ %s\n%s", tostring(lm.name or "Landmark"), tostring(lm.effect or "")))
+				end
+			end
+		end
+		Extra.landmarkBody.Text = #lines > 0 and table.concat(lines, "\n\n") or "A new Landmark appeared on your Plot!"
+		showModal(Extra.landmarkModal)
+	elseif kind == "mergeChain" then
+		local p = type(payload) == "table" and payload or {}
+		local steps = tonumber(p.steps) or 1
+		local bonus = tonumber(p.bonus) or 0
+		local pct = math.floor(bonus * 100 + 0.5)
+		local untilTime = tonumber(p.untilTime) or 0
+		sfx("MergePop", 1.15)
+		floatText(string.format("MERGE CHAIN x%d  +%d%% Pearls", steps, pct), Color3.fromRGB(255, 190, 230), 0.42)
+		Extra.mergeChainSteps = steps
+		Extra.mergeChainPct = pct
+		Extra.mergeChainUntil = untilTime
+		if untilTime > workspace:GetServerTimeNow() then
+			local left = math.ceil(untilTime - workspace:GetServerTimeNow())
+			Extra.mergeChipLabel.Text = string.format("MERGE CHAIN x%d  +%d%%  (%ds)", steps, pct, left)
+			Extra.mergeChip.Visible = true
+			bump(Extra.mergeChip, 1.12)
+		end
+	elseif kind == "runawayCatch" then
+		local p = type(payload) == "table" and payload or {}
+		local amount = tonumber(p.amount) or 0
+		local golden = p.golden == true
+		local shower = tonumber(p.shower) or 0
+		sfx("Coin", golden and 1.45 or 1.2)
+		local txt = "+" .. abbreviate(amount) .. " Pearls!"
+		if shower > 0 then
+			txt ..= " + shower!"
+		end
+		floatText(txt, golden and GOLD or PEARL, 0.48, golden)
+	elseif kind == "runawaySpawn" then
+		if Extra.runawaySpawnToasts < 3 then
+			Extra.runawaySpawnToasts += 1
+			local p = type(payload) == "table" and payload or {}
+			if p.golden == true then
+				showToast("A GOLDEN Runaway Pearl!", GOLD, 2.5)
+			else
+				showToast("A Runaway Pearl! Run into it before it pops!", PEARL, 2.5)
+			end
+		end
 	elseif kind == "worldEvent" then
 		stinger("Rebirth", 2.6)
 		confetti(55)
@@ -3003,6 +3373,7 @@ Notify.OnClientEvent:Connect(function(kind: string, payload: any)
 	elseif kind == "info" then
 		showToast(tostring(payload), WHITE)
 	end
+	-- "runawayPop" and "statueBurst" are handled by WorldFX.client.luau
 end)
 
 -- auto-open the daily reward after joining (waits until Tutorial step 3+ so it never interrupts first pearls/sell)

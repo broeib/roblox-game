@@ -6,6 +6,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local DataService = require(ServerScriptService.Modules.DataService)
+local RunawayService = require(ServerScriptService.Modules.RunawayService)
 local PlotService = require(ServerScriptService.Modules.PlotService)
 local GameService = require(ServerScriptService.Modules.GameService)
 local MonetizationService = require(ServerScriptService.Modules.MonetizationService)
@@ -88,6 +89,8 @@ local function startGameplay(player: Player)
 	GameService.Sync(player)
 	PlotService.RenderUnits(player, data.Units)
 	PlotService.RenderSanctuary(player, data.Sanctuary or {}, GameConfig.SanctuarySlots(data.Rebirths or 0))
+	GameService.RefreshLandmarks(player)
+	RunawayService.Start(player, data.Rebirths or 0)
 	ready[player] = true
 	player:SetAttribute("Ready", true)
 	teleportToPlot(player)
@@ -145,6 +148,7 @@ Players.PlayerRemoving:Connect(function(player)
 	TradeService.Cleanup(player)
 	CodeService.Cleanup(player)
 	GameService.Cleanup(player)
+	RunawayService.Stop(player)
 	PlotService.Release(player)
 	DataService.Release(player)
 end)
@@ -470,6 +474,7 @@ if RunService:IsStudio() then
 			local fresh = DataService.StudioFresh(player)
 			PlotService.ClearPearls(player)
 			PlotService.RenderUnits(player, fresh.Units)
+			GameService.RefreshLandmarks(player)
 			GameService.Sync(player)
 			GameService.CheckTutorial(player)
 			teleportToPlot(player)
@@ -486,6 +491,12 @@ if RunService:IsStudio() then
 			if a and player.Character then
 				player.Character:PivotTo(CFrame.new(a.Center + Vector3.new(0, 5, -20)))
 			end
+		elseif op == "landmarks" then
+			-- preview Landmarks at a Rebirth count without touching the profile
+			PlotService.RenderLandmarks(player, arg)
+		elseif op == "runaway" then
+			-- arg = rebirth count to spawn with; spawns one Runaway Pearl now
+			return RunawayService.DebugSpawn(player, arg, GameService.PearlsPerSecond(player))
 		elseif op == "data" then
 			return game:GetService("HttpService"):JSONEncode(data)
 		end
@@ -518,6 +529,12 @@ RunService.Heartbeat:Connect(function(dt)
 				GameService.AddCarried(player, got)
 				Notify:FireClient(player, "collect", { amount = got, fx = fx })
 			end
+		end
+		local pdata = DataService.Get(player)
+		if pdata then
+			RunawayService.Tick(player, hrp, pdata.Rebirths or 0, function()
+				return GameService.PearlsPerSecond(player)
+			end, GameService.AddCarried)
 		end
 		if hrp then
 			local p = hrp.Position

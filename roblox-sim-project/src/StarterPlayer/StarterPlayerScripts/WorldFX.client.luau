@@ -6,6 +6,8 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 local COIN_ICON = "rbxassetid://125792202413001" -- same painted frog coin as the HUD
@@ -17,6 +19,26 @@ local Plots = workspace:WaitForChild("Plots")
 local HOP_TIME = 0.42
 local function lowFx(): boolean
 	return player:GetAttribute("SettingLowFx") == true
+end
+local audioOutput = SoundService:FindFirstChildOfClass("AudioDeviceOutput") or Instance.new("AudioDeviceOutput")
+audioOutput.Parent = SoundService
+local function playSfx(id: string, speed: number?, volume: number?)
+	if player:GetAttribute("SettingSfx") == false then
+		return
+	end
+	local ap = Instance.new("AudioPlayer")
+	ap.Asset = id
+	ap.PlaybackSpeed = speed or 1
+	ap.Volume = volume or 0.6
+	local w = Instance.new("Wire")
+	w.SourceInstance = ap
+	w.TargetInstance = audioOutput
+	w.Parent = ap
+	ap.Parent = SoundService
+	ap:Play()
+	task.delay(3, function()
+		ap:Destroy()
+	end)
 end
 local function abbreviate(n: number): string
 	n = math.floor(n)
@@ -345,29 +367,319 @@ end
 local fxFolder = Instance.new("Folder")
 fxFolder.Name = "ClientFx"
 fxFolder.Parent = workspace
-type Flyer = { part: BasePart, from: Vector3, t0: number }
+
+type Flyer = { part: BasePart, from: Vector3, side: Vector3, arcH: number, t0: number }
 local flyers: { Flyer } = {}
-Notify.OnClientEvent:Connect(function(kind: string, payload: any)
-	if kind ~= "collect" or type(payload) ~= "table" or type(payload.fx) ~= "table" or lowFx() then
+
+type SellCoin = { part: BasePart, origin: Vector3, spread: Vector3, peak: number, spin: number, t0: number, dur: number }
+local sellCoins: { SellCoin } = {}
+
+local function spawnRing(pos: Vector3, color: Color3, maxDiam: number, duration: number)
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.24, 1.2, 1.2)
+	ring.Material = Enum.Material.Neon
+	ring.Color = color
+	ring.Transparency = 0.2
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.pi * 0.5)
+	ring.Parent = fxFolder
+	local tw = TweenService:Create(
+		ring,
+		TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(0.06, maxDiam, maxDiam), Transparency = 1 }
+	)
+	tw.Completed:Once(function()
+		ring:Destroy()
+	end)
+	tw:Play()
+end
+
+local function spawnBurstParticles(
+	pos: Vector3,
+	color: Color3,
+	count: number,
+	speedMin: number,
+	speedMax: number,
+	sizeStart: number,
+	sizeEnd: number,
+	lightEmission: number,
+	lifeMax: number
+)
+	local anchor = Instance.new("Part")
+	anchor.Size = Vector3.one * 0.2
+	anchor.Transparency = 1
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.CastShadow = false
+	anchor.Position = pos
+	anchor.Parent = fxFolder
+
+	local em = Instance.new("ParticleEmitter")
+	em.Rate = 0
+	em.Color = ColorSequence.new(color)
+	em.LightEmission = lightEmission
+	em.Lifetime = NumberRange.new(lifeMax * 0.55, lifeMax)
+	em.Speed = NumberRange.new(speedMin, speedMax)
+	em.SpreadAngle = Vector2.new(180, 180)
+	em.Drag = 4.5
+	em.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, sizeStart),
+		NumberSequenceKeypoint.new(1, sizeEnd),
+	})
+	em.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	em.Parent = anchor
+	em:Emit(count)
+	task.delay(lifeMax + 0.35, function()
+		anchor:Destroy()
+	end)
+end
+
+---------------------------------------------------------------- runaway pearls (local player's plot)
+type RunawayTag = { bb: BillboardGui, phase: number }
+local runawayTags: { [BasePart]: RunawayTag } = {}
+local runawayConns: { RBXScriptConnection } = {}
+
+local function decorateRunawayPearl(inst: Instance)
+	if not inst:IsA("BasePart") or inst:FindFirstChild("RunawayBang") then
 		return
 	end
-	for _, e in payload.fx do
-		local pos, color = e[1], e[2]
-		if typeof(pos) == "Vector3" then
-			local p = Instance.new("Part")
-			p.Shape = Enum.PartType.Ball
-			p.Size = Vector3.one * 0.9
-			p.Material = Enum.Material.Neon
-			p.Color = typeof(color) == "Color3" and color or Color3.fromRGB(150, 230, 255)
-			p.Anchored = true
-			p.CanCollide = false
-			p.CanQuery = false
-			p.CanTouch = false
-			p.CastShadow = false
-			p.Position = pos
-			p.Parent = fxFolder
-			table.insert(flyers, { part = p, from = pos, t0 = os.clock() + math.random() * 0.08 })
+	local isGolden = inst:GetAttribute("Golden") == true or inst.Name == "GoldenRunawayPearl"
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "RunawayBang"
+	bb.AlwaysOnTop = true
+	bb.Size = UDim2.fromOffset(38, 38)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
+	bb.MaxDistance = 140
+	bb.Parent = inst
+
+	local lbl = Instance.new("TextLabel")
+	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.Font = Enum.Font.FredokaOne
+	lbl.TextScaled = true
+	lbl.Text = "!"
+	lbl.TextColor3 = if isGolden then Color3.fromRGB(255, 220, 70) else Color3.fromRGB(255, 245, 255)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = if isGolden then Color3.fromRGB(110, 65, 10) else Color3.fromRGB(50, 30, 80)
+	stroke.Parent = lbl
+	lbl.Parent = bb
+
+	local hl = Instance.new("Highlight")
+	hl.Name = "RunawayOutline"
+	hl.FillTransparency = 0.85
+	hl.FillColor = if isGolden then Color3.fromRGB(255, 215, 70) else Color3.fromRGB(160, 235, 255)
+	hl.OutlineColor = if isGolden then Color3.fromRGB(255, 235, 110) else Color3.fromRGB(220, 250, 255)
+	hl.OutlineTransparency = 0.2
+	hl.Parent = inst
+
+	runawayTags[inst] = { bb = bb, phase = math.random() * math.pi * 2 }
+end
+
+local function rebindRunaway()
+	for _, conn in runawayConns do
+		conn:Disconnect()
+	end
+	table.clear(runawayConns)
+	for part, tag in runawayTags do
+		if tag.bb.Parent then
+			tag.bb:Destroy()
 		end
+		local hl = part:FindFirstChild("RunawayOutline")
+		if hl then
+			hl:Destroy()
+		end
+		runawayTags[part] = nil
+	end
+
+	local plotName = player:GetAttribute("PlotName")
+	if type(plotName) ~= "string" or plotName == "" then
+		return
+	end
+
+	local function bindRunawayFolder(folder: Instance)
+		for _, c in folder:GetChildren() do
+			decorateRunawayPearl(c)
+		end
+		table.insert(runawayConns, folder.ChildAdded:Connect(decorateRunawayPearl))
+	end
+
+	local function bindOwnPlot(plot: Instance)
+		local existing = plot:FindFirstChild("Runaway")
+		if existing then
+			bindRunawayFolder(existing)
+		end
+		table.insert(
+			runawayConns,
+			plot.ChildAdded:Connect(function(c)
+				if c.Name == "Runaway" then
+					bindRunawayFolder(c)
+				end
+			end)
+		)
+	end
+
+	local plot = Plots:FindFirstChild(plotName)
+	if plot then
+		bindOwnPlot(plot)
+	end
+	table.insert(
+		runawayConns,
+		Plots.ChildAdded:Connect(function(c)
+			if c.Name == plotName then
+				bindOwnPlot(c)
+			end
+		end)
+	)
+end
+rebindRunaway()
+player:GetAttributeChangedSignal("PlotName"):Connect(rebindRunaway)
+
+local lastCollectTime = 0
+local collectCombo = 0
+local prevSellLog: number? = nil
+
+Notify.OnClientEvent:Connect(function(kind: string, payload: any)
+	if kind == "collect" then
+		local now = os.clock()
+		if now - lastCollectTime <= 1.5 then
+			collectCombo += 1
+		else
+			collectCombo = 0
+		end
+		lastCollectTime = now
+		local pitch = math.min(0.95 + collectCombo * 0.06, 1.65)
+		playSfx(GameConfig.Sfx.Coin, pitch, 0.32)
+
+		if type(payload) ~= "table" or type(payload.fx) ~= "table" or lowFx() then
+			return
+		end
+		for _, e in payload.fx do
+			local pos, color = e[1], e[2]
+			if typeof(pos) == "Vector3" then
+				local p = Instance.new("Part")
+				p.Shape = Enum.PartType.Ball
+				p.Size = Vector3.one * 0.9
+				p.Material = Enum.Material.Neon
+				p.Color = typeof(color) == "Color3" and color or Color3.fromRGB(150, 230, 255)
+				p.Anchored = true
+				p.CanCollide = false
+				p.CanQuery = false
+				p.CanTouch = false
+				p.CastShadow = false
+				p.Position = pos
+				p.Parent = fxFolder
+				local angle = math.random() * math.pi * 2
+				local side = Vector3.new(math.cos(angle), 0, math.sin(angle)) * (1.2 + math.random() * 1.4)
+				table.insert(flyers, {
+					part = p,
+					from = pos,
+					side = side,
+					arcH = 2.4 + math.random() * 1.4,
+					t0 = now + math.random() * 0.07,
+				})
+			end
+		end
+	elseif kind == "sell" then
+		if type(payload) ~= "number" or payload <= 0 then
+			return
+		end
+		local curLog = math.log10(math.max(1, payload))
+		local pitch: number
+		if prevSellLog == nil then
+			pitch = math.clamp(0.95 + curLog * 0.05, 0.9, 1.4)
+			prevSellLog = curLog
+		else
+			local delta = curLog - prevSellLog
+			pitch = math.clamp(1.05 + delta * 0.18 + math.min(curLog, 6) * 0.03, 0.9, 1.4)
+			prevSellLog = prevSellLog * 0.7 + curLog * 0.3
+		end
+		playSfx(GameConfig.Sfx.Sell, pitch, 0.65)
+
+		if lowFx() then
+			return
+		end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hrp then
+			return
+		end
+		local now = os.clock()
+		local count = math.clamp(math.floor(6 + curLog * 3.5), 8, 20)
+		local origin = hrp.Position + Vector3.new(0, 0.5, 0)
+		for i = 1, count do
+			local coin = Instance.new("Part")
+			coin.Shape = Enum.PartType.Cylinder
+			coin.Size = Vector3.new(0.18, 0.75, 0.75)
+			coin.Material = Enum.Material.Neon
+			coin.Color = Color3.fromRGB(255, 215, 65)
+			coin.Anchored = true
+			coin.CanCollide = false
+			coin.CanQuery = false
+			coin.CanTouch = false
+			coin.CastShadow = false
+			coin.Position = origin
+			coin.Parent = fxFolder
+			local angle = (i / count) * math.pi * 2 + (math.random() - 0.5) * 0.45
+			local radius = 2.0 + math.random() * 2.5
+			table.insert(sellCoins, {
+				part = coin,
+				origin = origin,
+				spread = Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius),
+				peak = 3.5 + math.random() * 2.5,
+				spin = math.random() * math.pi * 2,
+				t0 = now + math.random() * 0.08,
+				dur = 0.58 + math.random() * 0.16,
+			})
+		end
+	elseif kind == "runawaySpawn" then
+		local golden = type(payload) == "table" and payload.golden == true
+		if golden then
+			playSfx(GameConfig.Sfx.Reward, 1.45, 0.55)
+		else
+			playSfx(GameConfig.Sfx.Coin, 1.5, 0.5)
+		end
+	elseif kind == "runawayCatch" then
+		if type(payload) ~= "table" then
+			return
+		end
+		local golden = payload.golden == true
+		playSfx(GameConfig.Sfx.MergePop, if golden then 1.2 else 1.05, 0.7)
+		if lowFx() or typeof(payload.pos) ~= "Vector3" then
+			return
+		end
+		local pos = payload.pos :: Vector3
+		local mainColor = if golden then Color3.fromRGB(255, 220, 75) else Color3.fromRGB(160, 240, 255)
+		spawnRing(pos, mainColor, if golden then 12 else 8, if golden then 0.5 else 0.4)
+		if golden then
+			spawnRing(pos + Vector3.new(0, 0.35, 0), Color3.fromRGB(255, 248, 170), 8.5, 0.38)
+		end
+		spawnBurstParticles(pos, mainColor, if golden then 28 else 18, 9, if golden then 22 else 16, if golden then 0.8 else 0.6, 0, 1, 0.65)
+	elseif kind == "runawayPop" then
+		playSfx(GameConfig.Sfx.MergePop, 0.65, 0.25)
+		if lowFx() or type(payload) ~= "table" or typeof(payload.pos) ~= "Vector3" then
+			return
+		end
+		spawnBurstParticles(payload.pos :: Vector3, Color3.fromRGB(215, 215, 225), 10, 3, 7, 0.65, 0.15, 0, 0.65)
+	elseif kind == "statueBurst" then
+		playSfx(GameConfig.Sfx.Reward, 0.72, 0.6)
+		if lowFx() or type(payload) ~= "table" or typeof(payload.pos) ~= "Vector3" then
+			return
+		end
+		local pos = payload.pos :: Vector3
+		spawnRing(pos, Color3.fromRGB(165, 240, 205), 10, 0.5)
+		spawnBurstParticles(pos, Color3.fromRGB(220, 255, 235), 16, 6, 13, 0.85, 0.1, 0.4, 0.7)
 	end
 end)
 
@@ -597,18 +909,51 @@ RunService.Heartbeat:Connect(function(dt)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 
-	-- flyers every frame (smooth)
+	-- flyers every frame (smooth magnet-arc ease-in)
 	for i = #flyers, 1, -1 do
 		local f = flyers[i]
-		local t = math.clamp((now - f.t0) / 0.32, 0, 1)
+		if now < f.t0 then
+			continue
+		end
+		local t = math.clamp((now - f.t0) / 0.28, 0, 1)
 		local to = hrp and hrp.Position or f.from
-		local e = t * t
-		local pos = f.from:Lerp(to, e) + Vector3.new(0, math.sin(t * math.pi) * 3, 0)
+		local e = t * t * t
+		local arc = math.sin(t * math.pi)
+		local pos = f.from:Lerp(to, e) + f.side * (arc * (1 - e)) + Vector3.new(0, arc * (1 - e * 0.4) * f.arcH, 0)
 		f.part.Position = pos
-		f.part.Size = Vector3.one * (0.9 - 0.5 * e)
+		f.part.Size = Vector3.one * ((0.9 + arc * 0.25) * (1 - 0.65 * e))
 		if t >= 1 then
 			f.part:Destroy()
 			table.remove(flyers, i)
+		end
+	end
+
+	-- sell coin burst every frame
+	for i = #sellCoins, 1, -1 do
+		local c = sellCoins[i]
+		if now < c.t0 then
+			continue
+		end
+		local t = math.clamp((now - c.t0) / c.dur, 0, 1)
+		local anchor = hrp and (hrp.Position + Vector3.new(0, 0.5, 0)) or c.origin
+		local base = c.origin:Lerp(anchor, t * t)
+		local radial = math.sin(t * math.pi * 0.85)
+		local up = math.sin(t * math.pi * 0.65) * c.peak + t * 2.2
+		local pos = base + c.spread * radial + Vector3.new(0, up, 0)
+		c.part.CFrame = CFrame.new(pos) * CFrame.Angles(0, now * 9 + c.spin, math.pi * 0.5)
+		c.part.Transparency = if t > 0.55 then (t - 0.55) / 0.45 else 0
+		if t >= 1 then
+			c.part:Destroy()
+			table.remove(sellCoins, i)
+		end
+	end
+
+	-- runaway pearl bouncing "!" markers
+	for part, tag in runawayTags do
+		if not part.Parent or not tag.bb.Parent then
+			runawayTags[part] = nil
+		else
+			tag.bb.StudsOffsetWorldSpace = Vector3.new(0, 2.5 + math.abs(math.sin(now * 6 + tag.phase)) * 0.9, 0)
 		end
 	end
 

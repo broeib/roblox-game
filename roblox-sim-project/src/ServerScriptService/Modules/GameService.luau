@@ -195,6 +195,15 @@ function GameService.LuckMultiplier(player: Player): number
 	return base * (1 + sanctLuck + indexLuck + rbLuck) * evLuck
 end
 
+-- Seconds between drops: the Frog Speed upgrade, then the Lantern Pond Landmark.
+function GameService.DropInterval(data: any): number
+	local interval = GameConfig.UpgradeEffect("Drops", GameService.UpgradeLevel(data, "Drops"))
+	if GameConfig.LandmarkOwned("Lanterns", data.Rebirths or 0) then
+		interval /= 1.1
+	end
+	return interval
+end
+
 function GameService.EarningsMultiplier(player: Player): number
 	local data = DataService.Get(player)
 	if not data then
@@ -208,7 +217,22 @@ function GameService.EarningsMultiplier(player: Player): number
 	local value = GameConfig.UpgradeEffect("Value", GameService.UpgradeLevel(data, "Value"))
 	local ev = GameService.ActiveWorldEvent
 	local evMult = (ev and ev.ValueMult) or 1
-	return rebirthMult * indexMult * (1 + sanctEarn) * cash * value * evMult
+	local fountain = if GameConfig.LandmarkOwned("Fountain", data.Rebirths or 0) then 1.1 else 1
+	return rebirthMult * indexMult * (1 + sanctEarn) * cash * value * evMult * fountain
+end
+
+-- Pearls per second from the Plot, before any Coin multiplier (what a Runaway Pearl is priced from).
+function GameService.PearlsPerSecond(player: Player): number
+	local data = DataService.Get(player)
+	if not data then
+		return 0
+	end
+	local maxEggMult = GameService.MaxUnlockedEggMult(data)
+	local total = 0
+	for _, code in data.Units do
+		total += GameConfig.EffectiveUnitValue(code, maxEggMult)
+	end
+	return total / GameService.DropInterval(data)
 end
 
 function GameService.IncomePerSecond(player: Player): number
@@ -221,7 +245,7 @@ function GameService.IncomePerSecond(player: Player): number
 	for _, code in data.Units do
 		total += GameConfig.EffectiveUnitValue(code, maxEggMult)
 	end
-	local interval = GameConfig.UpgradeEffect("Drops", GameService.UpgradeLevel(data, "Drops"))
+	local interval = GameService.DropInterval(data)
 	local rate = total / interval * GameService.EarningsMultiplier(player)
 	if rate > (data.PeakIncomeThisRebirth or 0) then
 		data.PeakIncomeThisRebirth = rate
@@ -505,7 +529,7 @@ function GameService.Sync(player: Player)
 		player:SetAttribute("Upgrade" .. u.Id, GameService.UpgradeLevel(data, u.Id))
 	end
 	player:SetAttribute("CollectRadius", GameConfig.UpgradeEffect("Range", GameService.UpgradeLevel(data, "Range")))
-	player:SetAttribute("DropInterval", GameConfig.UpgradeEffect("Drops", GameService.UpgradeLevel(data, "Drops")))
+	player:SetAttribute("DropInterval", GameService.DropInterval(data))
 	local ls = player:FindFirstChild("leaderstats")
 	if ls then
 		(ls :: any).Coins.Value = data.Coins;
@@ -813,6 +837,7 @@ function GameService.Hatch(player: Player, opts: { [string]: any }?): (boolean, 
 			end
 		end
 		data.Merges = (data.Merges or 0) + #merges
+		GameService.AddMerges(player, #merges)
 		trimLocked(data)
 		local released = if removed then { removed } else {}
 		for _, c in releaseWeakest(data, cap) do
@@ -922,7 +947,9 @@ function GameService.Rebirth(player: Player, skipCost: boolean?): boolean
 	PlotService.RenderSanctuary(player, data.Sanctuary or {}, GameConfig.SanctuarySlots(data.Rebirths))
 	GameService.Sync(player)
 	busy[player] = nil
-	local unlocked = GameConfig.RebirthMilestones[data.Rebirths]
+	local entries = GameConfig.RoadEntries(data.Rebirths)
+	local unlocked = if #entries > 0 then table.concat(entries, " + ") else nil
+	GameService.RefreshLandmarks(player)
 	if not unlocked then
 		for _, egg in GameConfig.Eggs do
 			if egg.RequiredRebirths == data.Rebirths and not egg.Area then
@@ -944,6 +971,56 @@ function GameService.Rebirth(player: Player, skipCost: boolean?): boolean
 	end)
 	GameService.CheckTutorial(player)
 	return true
+end
+
+-- Render Landmarks and celebrate any the player has not seen yet (retroactive for old profiles).
+function GameService.RefreshLandmarks(player: Player)
+	local data = DataService.Get(player)
+	if not data then
+		return
+	end
+	local rebirths = data.Rebirths or 0
+	PlotService.RenderLandmarks(player, rebirths)
+	local seen = data.LandmarksSeen or 0
+	local fresh = {}
+	local owned = 0
+	for _, l in GameConfig.Landmarks do
+		if rebirths >= l.Rebirth then
+			owned += 1
+			if owned > seen then
+				table.insert(fresh, { id = l.Id, name = l.Name, effect = l.Effect })
+			end
+		end
+	end
+	if owned > seen then
+		data.LandmarksSeen = owned
+		Notify:FireClient(player, "landmark", fresh)
+	end
+end
+
+-- Merge Chain: each Merge within the window adds a step; the Pearl bonus holds after the last Merge.
+local chains: { [Player]: { steps: number, last: number } } = {}
+
+function GameService.AddMerges(player: Player, n: number)
+	local data = DataService.Get(player)
+	local cfg = GameConfig.MergeChain
+	if n <= 0 or not data or (data.Rebirths or 0) < cfg.Rebirth then
+		return
+	end
+	local now = os.clock()
+	local c = chains[player]
+	if not c or now - c.last > cfg.Window then
+		c = { steps = 0, last = now }
+	end
+	c.steps = math.min(c.steps + n, cfg.MaxSteps)
+	c.last = now
+	chains[player] = c
+	local bonus = c.steps * cfg.StepBonus
+	local untilTime = workspace:GetServerTimeNow() + cfg.Hold
+	player:SetAttribute("ChainBonus", bonus)
+	player:SetAttribute("ChainSteps", c.steps)
+	player:SetAttribute("ChainUntil", untilTime)
+	Notify:FireClient(player, "mergeChain", { steps = c.steps, bonus = bonus, untilTime = untilTime })
 end
 
 ---------------------------------------------------------------- coins / pearls
@@ -1017,12 +1094,16 @@ function GameService.GrantOffline(player: Player)
 		return
 	end
 	local earned = math.floor(away * GameService.IncomePerSecond(player) * GameConfig.OfflineEfficiency)
+	-- ADR 0011: a return never finishes a run for you.
+	local cap = math.floor(GameConfig.RebirthCost(data.Rebirths or 0) * GameConfig.OfflineRebirthShare)
+	local capped = earned > cap
+	earned = math.min(earned, cap)
 	if earned <= 0 then
 		return
 	end
 	data.Coins += earned
 	GameService.Sync(player)
-	Notify:FireClient(player, "welcome", { seconds = away, coins = earned })
+	Notify:FireClient(player, "welcome", { seconds = away, coins = earned, capped = capped })
 end
 
 ---------------------------------------------------------------- upgrade purchase
@@ -1147,6 +1228,7 @@ end
 
 function GameService.Cleanup(player: Player)
 	busy[player] = nil
+	chains[player] = nil
 end
 
 return GameService
