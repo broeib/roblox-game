@@ -8,8 +8,7 @@ on:
 
 jobs:
   build:
-    # Self-hosted on the dev Mac: GitHub-hosted runners are blocked by account billing.
-    runs-on: [self-hosted, mochi-mac]
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: roblox-sim-project

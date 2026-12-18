@@ -49,13 +49,9 @@ The **drift check** workflow fails whenever the game saved on Roblox doesn't mat
 
 Any of these can read a local file instead of downloading: add `-- --file path/to/place.rbxl`, or `--version N` for a specific saved version.
 
-## CI runner
+## CI runners
 
-GitHub-hosted runners are blocked by an account billing issue, so every workflow runs on a **self-hosted runner on the dev Mac** (`~/actions-runner`, name and label `mochi-mac`, installed as a launchd service so it starts at login). Jobs only run while that Mac is awake and online; queued jobs wait until it is.
-
-- Status: `gh api repos/broeib/roblox-game/actions/runners`
-- Stop/start: `cd ~/actions-runner && ./svc.sh stop` / `./svc.sh start`
-- To go back to hosted runners once billing is fixed, change `runs-on: [self-hosted, mochi-mac]` to `runs-on: ubuntu-latest` in `.github/workflows/*.yml`.
+Workflows run on GitHub-hosted `ubuntu-latest` runners. Never point them at a self-hosted runner while the repo is public: anyone can open a pull request, and the runner would execute their code on your machine.
 
 ## Gotchas
 
