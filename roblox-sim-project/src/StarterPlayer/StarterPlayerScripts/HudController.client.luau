@@ -62,6 +62,12 @@ local EGG_ICONS: { [string]: string } = {
 	Rainbow = "rbxassetid://121874514301840",
 	Marsh = "rbxassetid://70774449206725",
 	Moon = "rbxassetid://76798504520050",
+	Petal = "rbxassetid://130986243708187",
+	Coral = "rbxassetid://118684736934612",
+	Aurora = "rbxassetid://77008630599018",
+	Honey = "rbxassetid://83431955751497",
+	Mist = "rbxassetid://74120029641638",
+	Star = "rbxassetid://136905336014564",
 }
 local UPGRADE_ICONS: { [string]: string } = {
 	Value = "rbxassetid://104666867475955",
