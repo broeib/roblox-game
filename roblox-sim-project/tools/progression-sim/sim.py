@@ -11,7 +11,7 @@ EGGS=[ # name, base, req, mult, odds, area
 ]
 AREAS={"Marsh":(2,20000),"Lagoon":(4,400000)}
 CFG=dict(growth=1.2,rb_base=2500,rb_growth=2.5,rb_step=0.5,cap=12,
- up_value=(150,1.55,25),up_drops=(400,1.8,10),eff=0.75,quest=0.2)
+ up_value=(150,1.85,50),up_drops=(400,3.5,20),eff=0.75,quest=0.2)
 MUT=[(2,1/40,1/12),(5,1/300,1/70),(12,1/2500,1/500)]
 def val(u): e,t,m=u; return PV[t]*EGGS[e][3]*(MUT[m-1][0] if m else 1)
 def roll(rng,e):

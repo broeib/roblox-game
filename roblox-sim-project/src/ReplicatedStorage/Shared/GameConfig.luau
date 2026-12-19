@@ -696,11 +696,13 @@ GameConfig.Tutorial = {
 }
 
 -- Permanent coin upgrades (kept through rebirth). Cost = floor(BaseCost * Growth ^ level).
+-- Tuned so QoL upgrades (Walk Speed, Collect Range) finish around R6-R9 while economy sinks
+-- (Frog Speed, Pearl Value) stay meaningful through Honey Hollow (R22) and Starfruit Grove (R30).
 GameConfig.Upgrades = {
-	{ Id = "Value", Name = "Pearl Value", Icon = "$", Desc = "+10% coins per level", Max = 25, BaseCost = 150, Growth = 1.55, Color = Color3.fromRGB(255, 200, 60) },
-	{ Id = "Drops", Name = "Frog Speed", Icon = ">>", Desc = "Frogs drop pearls faster", Max = 10, BaseCost = 400, Growth = 1.8, Color = Color3.fromRGB(110, 220, 120) },
-	{ Id = "Range", Name = "Collect Range", Icon = "O", Desc = "Grab pearls from further away", Max = 10, BaseCost = 100, Growth = 1.7, Color = Color3.fromRGB(120, 190, 255) },
-	{ Id = "Speed", Name = "Walk Speed", Icon = "~", Desc = "Run faster", Max = 8, BaseCost = 120, Growth = 1.75, Color = Color3.fromRGB(255, 140, 190) },
+	{ Id = "Value", Name = "Pearl Value", Icon = "$", Desc = "+10% coins per level", Max = 50, BaseCost = 150, Growth = 1.85, Color = Color3.fromRGB(255, 200, 60) },
+	{ Id = "Drops", Name = "Frog Speed", Icon = ">>", Desc = "Frogs drop pearls faster", Max = 20, BaseCost = 400, Growth = 3.5, Color = Color3.fromRGB(110, 220, 120) },
+	{ Id = "Range", Name = "Collect Range", Icon = "O", Desc = "Grab pearls from further away", Max = 15, BaseCost = 150, Growth = 3.5, Color = Color3.fromRGB(120, 190, 255) },
+	{ Id = "Speed", Name = "Walk Speed", Icon = "~", Desc = "Run faster", Max = 12, BaseCost = 150, Growth = 4.2, Color = Color3.fromRGB(255, 140, 190) },
 }
 
 function GameConfig.UpgradeById(id: string): any

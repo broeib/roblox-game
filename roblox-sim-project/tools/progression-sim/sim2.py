@@ -16,7 +16,7 @@ def run(seed, hours, P, log=False):
         if T: return T[s["R"]] if s["R"]<len(T) else T[-1]*P.get("tail",1.6)**(s["R"]-len(T)+1)
         return P["rb_base"]*P["rb_growth"]**s["R"]
     def price(e): return EGGS[e][1]*1.2**s["bought"][e]
-    UP=[(150,1.55,25),(400,1.8,10)]
+    UP=[(150,1.85,50),(400,3.5,20)]
     def upcost(i):
         b,g,mx=UP[i]; return None if s["up"][i]>=mx else b*g**s["up"][i]
     while s["t"]<hours*3600:
