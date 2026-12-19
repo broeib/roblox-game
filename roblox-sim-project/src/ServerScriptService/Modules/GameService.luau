@@ -197,11 +197,7 @@ end
 
 -- Seconds between drops: the Frog Speed upgrade, then the Lantern Pond Landmark.
 function GameService.DropInterval(data: any): number
-	local interval = GameConfig.UpgradeEffect("Drops", GameService.UpgradeLevel(data, "Drops"))
-	if GameConfig.LandmarkOwned("Lanterns", data.Rebirths or 0) then
-		interval /= 1.1
-	end
-	return interval
+	return GameConfig.DropSeconds(GameService.UpgradeLevel(data, "Drops"), data.Rebirths or 0)
 end
 
 function GameService.EarningsMultiplier(player: Player): number

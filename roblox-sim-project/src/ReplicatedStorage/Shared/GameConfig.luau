@@ -723,6 +723,15 @@ function GameConfig.UpgradeCost(id: string, level: number): number
 	return math.floor(u.BaseCost * u.Growth ^ level)
 end
 
+-- Seconds between drops: the Frog Speed upgrade, then the Lantern Pond Landmark (used by server + HUD text)
+function GameConfig.DropSeconds(level: number, rebirths: number): number
+	local interval = GameConfig.UpgradeEffect("Drops", level)
+	if GameConfig.LandmarkOwned("Lanterns", rebirths) then
+		interval /= 1.1
+	end
+	return interval
+end
+
 -- Effect of an upgrade at a level (used by server + HUD text)
 function GameConfig.UpgradeEffect(id: string, level: number): number
 	if id == "Value" then

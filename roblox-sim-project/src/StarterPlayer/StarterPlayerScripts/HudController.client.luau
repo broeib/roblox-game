@@ -2242,7 +2242,8 @@ local function fmtEffect(id: string, lvl: number): string
 	if id == "Value" then
 		return string.format("x%.1f coins", v)
 	elseif id == "Drops" then
-		return string.format("%.2fs per pearl", v)
+		-- match the server: Lantern Pond (R10) makes every level 10% faster
+		return string.format("%.2fs per pearl", GameConfig.DropSeconds(lvl, player:GetAttribute("Rebirths") or 0))
 	elseif id == "Range" then
 		return string.format("%g studs", v)
 	end
