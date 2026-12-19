@@ -20,22 +20,25 @@ GameConfig.SellRadius = 8
 -- Rebirth
 -- Rebirth cost per run. The first ten entries are the opening through Rainbow.
 -- Each new family is about 2.2x income (ValueMult doubles, and the sell ring steps up).
--- The cost paid once that family is open jumps by that much, then 1.35x per run,
+-- Through Rebirth 10, the cost paid once a family is open jumps by that much, then 1.35x per run,
 -- so a chapter stays a chapter after the plot switches eggs.
 -- Rebirth 5 onward is 2.5x the original curve (2026-12-18): with Index bonuses and Runaway Pearls a
--- perfect player reached R15 in ~4h. At 2.5x the sim puts R4->R15 at ~8.6h perfect, ~15-25h real.
+-- perfect player reached R15 in ~4h.
+-- Rebirth 11 onward was refit on 2026-12-19 with tools/progression-sim/sim3.py, which models every
+-- income source (Index, Sanctuary + luck, Landmarks, Runaway Pearls). Runs now rise from ~40 to ~100 min
+-- for a typical player (35% of Runaway Pearls caught): R15 ~8h, R20 ~12h, R25 ~18h, R30 ~25h.
 GameConfig.RebirthCosts = {
 	1e3, 85e3, 2e6, 220e6, 1.375e9, 4.5e9, 16.25e9, 25e9, 37.5e9, 50e9,
-	150e9, 200e9, 275e9, 375e9, 1e12, 1.35e12, 1.825e12, 2.45e12, 6.5e12, 8.75e12,
-	11.75e12, 15.75e12,
+	200e9, 225e9, 300e9, 525e9, 975e9, 1.75e12, 2.5e12, 4.75e12, 9.25e12, 15e12,
+	17.5e12, 27.5e12,
 	-- Honey Hollow opens at Rebirth 22 (~2.2x income). These four runs use that egg.
-	4.675e13, 6.05e13, 8.25e13, 11e13,
+	40e12, 62.5e12, 90e12, 125e12,
 	-- Mist Atoll opens at Rebirth 26, another ~2.2x. The last of these buys Rebirth 30.
-	3.275e14, 4.35e14, 5.925e14, 7.975e14,
+	200e12, 300e12, 375e12, 425e12,
 	-- Starfruit Grove opens at Rebirth 30. This is the first run on that egg.
-	2.375e15,
+	450e12,
 }
-GameConfig.RebirthCostTail = 1.35 -- growth per rebirth after the table ends
+GameConfig.RebirthCostTail = 1.2 -- growth per rebirth after the table ends (runs keep growing ~10% each)
 GameConfig.RebirthBaseCost = GameConfig.RebirthCosts[1]
 GameConfig.RebirthMultiplierStep = 0.6
 
@@ -67,7 +70,7 @@ GameConfig.RoadRewards = {
 	[12] = "Merge Chain",
 	[13] = "Golden Runaway Pearls (rare, 5x)",
 	[15] = "Landmark: Giant Mochi Frog",
-	[16] = "+50% Runaway Pearl value",
+	[16] = "+25% Runaway Pearl value",
 	[17] = "Golden Runaway Pearls twice as often",
 	[19] = "Runaway Pearls last 1s longer",
 	[20] = "Landmark: Aurora Canopy",
@@ -119,6 +122,7 @@ GameConfig.RunawayPearl = {
 	IntervalMax = 60,
 	Life = 6,
 	IncomeSeconds = 45, -- worth this many seconds of the plot's Pearl output
+	StatueIncomeSeconds = 15, -- Giant Mochi Frog pearls come in bursts, so each is worth a third
 	CatchRadius = 4, -- fixed; the Collect Range upgrade does not widen it
 	HopTime = 0.5,
 	HopDistance = 3.2,
@@ -143,7 +147,7 @@ function GameConfig.RunawayStats(rebirths: number): any
 	if rebirths >= 13 then
 		golden = c.GoldenChance * (if rebirths >= 17 then 2 else 1)
 	end
-	local valueMult = if rebirths >= 16 then 1.5 else 1
+	local valueMult = if rebirths >= 16 then 1.25 else 1
 	if GameConfig.LandmarkOwned("Honeycomb", rebirths) then
 		valueMult *= 1.25
 	end

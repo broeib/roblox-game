@@ -246,7 +246,7 @@ function RunawayService.Tick(player: Player, hrp: BasePart?, rebirths: number, p
 		local mouth = statue and statue:FindFirstChild("Mouth", true) :: Attachment?
 		local from = if mouth then mouth.WorldPosition else randomFrogPosition(plot)
 		if from then
-			local value = pearlsPerSecond() * cfg.IncomeSeconds
+			local value = pearlsPerSecond() * cfg.StatueIncomeSeconds
 			Notify:FireClient(player, "statueBurst", { pos = from })
 			for k = 1, stats.StatueBurst do
 				task.delay((k - 1) * 0.35, function()
