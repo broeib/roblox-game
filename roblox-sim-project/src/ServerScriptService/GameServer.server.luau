@@ -300,6 +300,8 @@ FrogAction.OnServerEvent:Connect(function(player, action, arg)
 		GameService.PinSanctuary(player, arg)
 	elseif action == "unpinSanctuary" then
 		GameService.UnpinSanctuary(player, arg)
+	elseif action == "swapSanctuary" then
+		GameService.SwapSanctuary(player, arg)
 	end
 end)
 

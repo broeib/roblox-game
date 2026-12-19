@@ -1790,6 +1790,11 @@ do
 		return t
 	end
 
+	-- A full plot and a full sanctuary cannot pin or unpin. The player picks one side,
+	-- then the other, and the two frogs trade places.
+	local pending: { kind: string, index: number?, code: number? }? = nil
+	local SWAP_COL = Color3.fromRGB(80, 200, 255)
+
 	local function refreshFrogsModal()
 		for _, ch in sanctList:GetChildren() do
 			if ch:IsA("GuiObject") then
@@ -1821,19 +1826,44 @@ do
 			slot.BackgroundColor3 = DARK
 			slot.ZIndex = 43
 			corner(slot, 10)
-			stroke(slot, code and GOLD or GREY, 2)
+			local slotArmed = code ~= nil and pending ~= nil and pending.kind == "sanctuary" and pending.index == i
+			stroke(slot, if slotArmed then SWAP_COL elseif code then GOLD else GREY, if slotArmed then 3 else 2)
 			slot.Parent = sanctList
 			if sSlots == 0 then
 				label(slot, { Text = "Unlocks at R1", Size = UDim2.fromScale(1, 1), TextColor3 = GREY, ZIndex = 44 })
 			elseif code then
 				local eB, lB = GameConfig.SanctuaryBuff(code)
+				local armed = pending ~= nil and pending.kind == "sanctuary" and pending.index == i
+				local swapTarget = pending ~= nil and pending.kind == "plot"
 				label(slot, { Text = GameConfig.UnitName(code), Size = UDim2.new(1, -68, 0.55, 0), Position = UDim2.fromOffset(6, 2), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = GOLD, ZIndex = 44 })
 				label(slot, { Text = string.format("+%d%%$ +%d%%L", math.floor(eB * 100 + 0.5), math.floor(lB * 100 + 0.5)), Size = UDim2.new(1, -68, 0.42, 0), Position = UDim2.new(0, 6, 0.54, 0), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = GREEN, ZIndex = 44 })
-				local unpin = button(slot, "Unpin", "OUT", RED, UDim2.fromOffset(56, 36))
+				local unpinText = if armed or swapTarget then "SWAP" else "OUT"
+				local unpinColor = if armed or swapTarget then SWAP_COL else RED
+				local unpin = button(slot, "Unpin", unpinText, unpinColor, UDim2.fromOffset(56, 36))
 				unpin.Position = UDim2.new(1, -62, 0.5, -18)
 				unpin.ZIndex = 44;
 				(unpin :: any).Title.ZIndex = 45
 				unpin.Activated:Connect(function()
+					if pending and pending.kind == "plot" and pending.code then
+						FrogAction:FireServer("swapSanctuary", { code = pending.code, index = i })
+						pending = nil
+						return
+					end
+					if pending and pending.kind == "sanctuary" and pending.index == i then
+						pending = nil
+						showToast("Switch cancelled", WHITE)
+						refreshFrogsModal()
+						return
+					end
+					local cap = player:GetAttribute("UnitCap") or 0
+					local unitCount = player:GetAttribute("UnitCount") or 0
+					if cap > 0 and unitCount >= cap then
+						pending = { kind = "sanctuary", index = i }
+						showToast("Plot is full. Tap SWAP on a frog to switch, or tap SWAP again to cancel.", GOLD, 3.2)
+						refreshFrogsModal()
+						return
+					end
+					pending = nil
 					FrogAction:FireServer("unpinSanctuary", i)
 				end)
 			else
@@ -1875,7 +1905,8 @@ do
 				row.BackgroundColor3 = Color3.fromRGB(58, 40, 78)
 				row.ZIndex = 42
 				corner(row, 12)
-				stroke(row, isLocked and GOLD or INK, 2)
+				local armedFrog = pending ~= nil and pending.kind == "plot" and pending.code == code
+				stroke(row, if armedFrog then SWAP_COL elseif isLocked then GOLD else INK, if armedFrog then 3 else 2)
 				row.Parent = frogsScroll
 				local nameCol = if mut > 0 then GameConfig.Mutations[mut].Color else GameConfig.Rarities[tier].Color
 				label(row, { Text = string.format("%s  x%d%s", GameConfig.UnitName(code), cnt, isLocked and "  [LOCKED]" or ""), Size = UDim2.new(0.48, 0, 0.55, 0), Position = UDim2.fromOffset(10, 3), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = nameCol, ZIndex = 43 })
@@ -1897,11 +1928,32 @@ do
 					SetBuddy:FireServer(code)
 				end)
 
-				local pinBtn = button(row, "Pin", "TROPHY", Color3.fromRGB(255, 185, 65), UDim2.fromOffset(78, 38))
+				local swapFrog = pending ~= nil and pending.kind == "sanctuary"
+				local pinText = if armedFrog or swapFrog then "SWAP" else "TROPHY"
+				local pinColor = if armedFrog or swapFrog then SWAP_COL else Color3.fromRGB(255, 185, 65)
+				local pinBtn = button(row, "Pin", pinText, pinColor, UDim2.fromOffset(78, 38))
 				pinBtn.Position = UDim2.new(1, -170, 0.5, -19)
 				pinBtn.ZIndex = 43;
 				(pinBtn :: any).Title.ZIndex = 44
 				pinBtn.Activated:Connect(function()
+					if pending and pending.kind == "sanctuary" and pending.index then
+						FrogAction:FireServer("swapSanctuary", { code = code, index = pending.index })
+						pending = nil
+						return
+					end
+					if pending and pending.kind == "plot" and pending.code == code then
+						pending = nil
+						showToast("Switch cancelled", WHITE)
+						refreshFrogsModal()
+						return
+					end
+					if sSlots > 0 and #sCodes >= sSlots then
+						pending = { kind = "plot", code = code }
+						showToast("Sanctuary is full. Tap SWAP on a trophy to switch, or tap SWAP again to cancel.", GOLD, 3.2)
+						refreshFrogsModal()
+						return
+					end
+					pending = nil
 					FrogAction:FireServer("pinSanctuary", code)
 				end)
 
@@ -1923,6 +1975,7 @@ do
 		end)
 	end
 	frogsBtn.Activated:Connect(function()
+		pending = nil
 		refreshFrogsModal()
 		toggleModal(frogsModal)
 	end)

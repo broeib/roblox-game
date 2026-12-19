@@ -387,7 +387,7 @@ function GameService.PinSanctuary(player: Player, code: any): boolean
 	end
 	data.Sanctuary = data.Sanctuary or {}
 	if #data.Sanctuary >= maxSlots then
-		Notify:FireClient(player, "error", "Sanctuary full! Unpin a trophy first.")
+		Notify:FireClient(player, "error", "Sanctuary is full. Tap TROPHY, then SWAP on the trophy to switch.")
 		return false
 	end
 	if #data.Units <= 1 then
@@ -420,7 +420,7 @@ function GameService.UnpinSanctuary(player: Player, index: any): boolean
 		return false
 	end
 	if #data.Units >= GameService.UnitCap(player) then
-		Notify:FireClient(player, "error", "Plot is full! Release a frog first to move this trophy back.")
+		Notify:FireClient(player, "error", "Plot is full. Tap OUT, then SWAP on a frog to switch.")
 		return false
 	end
 	table.remove(data.Sanctuary, idx)
@@ -429,6 +429,36 @@ function GameService.UnpinSanctuary(player: Player, index: any): boolean
 	PlotService.RenderSanctuary(player, data.Sanctuary, GameConfig.SanctuarySlots(data.Rebirths or 0))
 	GameService.Sync(player)
 	Notify:FireClient(player, "info", GameConfig.UnitName(c) .. " moved back to your plot")
+	return true
+end
+
+-- Trade a plot frog for a trophy. Counts stay the same, so a full plot and a full
+-- sanctuary can still switch without releasing a frog.
+function GameService.SwapSanctuary(player: Player, payload: any): boolean
+	local data = DataService.Get(player)
+	if not data or busy[player] or typeof(payload) ~= "table" then
+		return false
+	end
+	local c = tonumber(payload.code)
+	local idx = tonumber(payload.index)
+	if not c or not idx then
+		return false
+	end
+	c = math.floor(c)
+	idx = math.floor(idx)
+	data.Sanctuary = data.Sanctuary or {}
+	local old = data.Sanctuary[idx]
+	if type(old) ~= "number" or count(data.Units, c) <= 0 then
+		return false
+	end
+	remove(data.Units, c, 1)
+	trimLocked(data)
+	table.insert(data.Units, old)
+	data.Sanctuary[idx] = c
+	PlotService.RenderUnits(player, data.Units)
+	PlotService.RenderSanctuary(player, data.Sanctuary, GameConfig.SanctuarySlots(data.Rebirths or 0))
+	GameService.Sync(player)
+	Notify:FireClient(player, "info", string.format("Switched %s with %s", GameConfig.UnitName(c), GameConfig.UnitName(old)))
 	return true
 end
 
