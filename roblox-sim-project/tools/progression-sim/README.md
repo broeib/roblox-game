@@ -10,6 +10,7 @@ best egg, rebirth when affordable) against the numbers in `GameConfig.luau`.
 
 Mirror any GameConfig balance change here before re-running.
 
-This model only knows the first two Areas (Lily Marsh, Moonlit Lagoon). It does not model the
-later Areas, Landmarks, Runaway Pearls, the Merge Chain, or the offline cap, so its numbers past
-Rebirth 4 run slower than real play. Treat them as a floor, not a forecast.
+This model covers all 12 Egg Families and all 8 Areas (Lily Marsh through Starfruit Grove),
+including Area sell bonuses and the R10 extra plot pad. It does not model Landmarks, Runaway
+Pearls, the Merge Chain, or the offline cap, so its numbers still run slightly slower than real
+active play. Treat them as a conservative floor, not a forecast.

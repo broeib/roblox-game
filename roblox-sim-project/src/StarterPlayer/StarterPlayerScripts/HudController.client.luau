@@ -387,12 +387,12 @@ end
 showProfileNotice()
 player:GetAttributeChangedSignal("ProfileNotice"):Connect(showProfileNotice)
 
--- unscaled layer for particles that fly between absolute screen points
+-- unscaled layer for particles that fly between absolute screen points (below gui so modals stay readable)
 local fxGui = Instance.new("ScreenGui")
 fxGui.Name = "MochiHudFx"
 fxGui.ResetOnSpawn = false
 fxGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-fxGui.DisplayOrder = 8
+fxGui.DisplayOrder = 4
 fxGui.Parent = playerGui
 
 local uiScale = Instance.new("UIScale")

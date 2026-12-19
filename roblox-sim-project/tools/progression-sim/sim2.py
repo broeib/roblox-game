@@ -8,12 +8,15 @@ def run(seed, hours, P, log=False):
     rng=random.Random(seed)
     s=dict(t=0.0,coins=25,units=[(0,0,0)],R=0,bought=[0]*len(EGGS),up=[0,0],index={(0,0)},areas=set())
     ms={"runs":[]}; runstart=0
-    def mult(): return (P["rb_mg"]**s["R"] if P.get("rb_mg") else 1+s["R"]*P["rb_step"])*(1+0.03*len(s["index"]))*(1+0.1*s["up"][0])*P.get("cash",1)
+    def sell_bonus():
+        return max([1.0] + [AREAS[a][2] for a in s["areas"] if len(AREAS[a]) > 2])
+    def mult(): return (P["rb_mg"]**s["R"] if P.get("rb_mg") else 1+s["R"]*P["rb_step"])*(1+0.03*len(s["index"]))*(1+0.1*s["up"][0])*sell_bonus()*P.get("cash",1)
     def interval(): return 2*0.93**s["up"][1]
+    def plot_cap(): return 13 if s["R"] >= 10 else 12
     def inc(): return sum(val(x) for x in s["units"])/interval()*mult()*P["eff"]*(1+P["quest"])
     def rbcost():
         T=P.get("rb_table")
-        if T: return T[s["R"]] if s["R"]<len(T) else T[-1]*P.get("tail",1.6)**(s["R"]-len(T)+1)
+        if T: return T[s["R"]] if s["R"]<len(T) else T[-1]*P.get("tail",1.35)**(s["R"]-len(T)+1)
         return P["rb_base"]*P["rb_growth"]**s["R"]
     def price(e): return EGGS[e][1]*1.2**s["bought"][e]
     UP=[(150,1.85,50),(400,3.5,20)]
@@ -29,13 +32,16 @@ def run(seed, hours, P, log=False):
         for i in range(2):
             c=upcost(i)
             if c is not None and c<=I*P["up_secs"]: opts.append((c,"up",i))
-        for a,(req,cost) in AREAS.items():
+        for a,info in AREAS.items():
+            req,cost=info[0],info[1]
             if s["R"]>=req and a not in s["areas"]: opts.append((cost,"area",a))
         # best egg: highest EV among available, only if it improves the plot
         best=None
+        cap=plot_cap()
+        sim.CFG["cap"]=cap
         for e,(name,base,req,m,o,area) in enumerate(EGGS):
             if s["R"]<req or (area and area not in s["areas"]): continue
-            g=ev_hatch(e)-(min(val(x) for x in s["units"]) if len(s["units"])>=12 else 0)
+            g=ev_hatch(e)-(min(val(x) for x in s["units"]) if len(s["units"])>=cap else 0)
             if g<=0: continue
             c=price(e)
             # player picks the egg with best gain per coin among those within reach (<= 3 min of income or affordable)
@@ -60,7 +66,7 @@ def run(seed, hours, P, log=False):
             ms.setdefault("egg_"+EGGS[x][0],s["t"]/60); s["t"]+=P.get("hatch_secs",3)
     ms["final_R"]=s["R"]; ms["up"]=tuple(s["up"]); ms["idx"]=len(s["index"])
     return ms
-BASE=dict(eggs=list(sim.EGGS),areas=dict(sim.AREAS),rb_base=2500,rb_growth=2.5,rb_step=0.5,eff=0.65,quest=0.2,up_secs=60)
+BASE=dict(eggs=list(sim.EGGS),areas=dict(sim.AREAS),rb_base=2500,rb_growth=2.5,rb_step=0.6,eff=0.65,quest=0.2,up_secs=60)
 def report(P,hours=60,n=16):
     res=[run(s,hours,P) for s in range(n)]
     for k in ["egg_Golden","area_Marsh","egg_Cosmic","area_Lagoon","egg_Rainbow"]:
