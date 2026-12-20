@@ -2246,6 +2246,8 @@ local function fmtEffect(id: string, lvl: number): string
 		return string.format("%.2fs per pearl", GameConfig.DropSeconds(lvl, player:GetAttribute("Rebirths") or 0))
 	elseif id == "Range" then
 		return string.format("%g studs", v)
+	elseif id == "Luck" then
+		return string.format("x%.2f luck", v)
 	end
 	return string.format("%d speed", v)
 end
@@ -2311,7 +2313,15 @@ local function refreshUpgrades()
 		local lvl = player:GetAttribute("Upgrade" .. id) or 0
 		r.title.Text = string.format("%s  Lv %d/%d", r.u.Name, lvl, r.u.Max)
 		local btnTitle = (r.btn :: any).Title :: TextLabel
-		if lvl >= r.u.Max then
+		if not GameConfig.UpgradeUnlocked(r.u, player:GetAttribute("Rebirths") or 0) then
+			r.title.Text = r.u.Name
+			r.info.Text = string.format("Unlocks at Rebirth %d", r.u.RequiredRebirths)
+			btnTitle.Text = "R" .. r.u.RequiredRebirths
+			btnTitle.Position = UDim2.fromOffset(8, 6)
+			btnTitle.Size = UDim2.new(1, -16, 1, -12);
+			(r.btn :: any).Coin.Visible = false
+			r.btn.BackgroundColor3 = GREY
+		elseif lvl >= r.u.Max then
 			r.info.Text = fmtEffect(id, lvl) .. "  (MAX)"
 			btnTitle.Text = "MAXED"
 			btnTitle.Position = UDim2.fromOffset(8, 6)
@@ -2338,6 +2348,7 @@ for _, u in GameConfig.Upgrades do
 end
 player:GetAttributeChangedSignal("Coins"):Connect(refreshUpgrades)
 player:GetAttributeChangedSignal("Tutorial"):Connect(refreshUpgrades)
+player:GetAttributeChangedSignal("Rebirths"):Connect(refreshUpgrades)
 refreshUpgrades()
 upgradesBtn.Activated:Connect(function()
 	refreshUpgrades()

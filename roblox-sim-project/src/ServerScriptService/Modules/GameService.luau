@@ -192,7 +192,8 @@ function GameService.LuckMultiplier(player: Player): number
 	local rbLuck = GameConfig.RebirthMutationLuck(data.Rebirths or 0)
 	local ev = GameService.ActiveWorldEvent
 	local evLuck = (ev and ev.MutationLuck) or 1
-	return base * (1 + sanctLuck + indexLuck + rbLuck) * evLuck
+	local charm = GameConfig.UpgradeEffect("Luck", GameService.UpgradeLevel(data, "Luck"))
+	return base * (1 + sanctLuck + indexLuck + rbLuck) * evLuck * charm
 end
 
 -- Seconds between drops: the Frog Speed upgrade, then the Lantern Pond Landmark.
@@ -583,7 +584,7 @@ local function questStat(data: any, kind: string): number
 end
 local function upgradesMaxed(data: any): boolean
 	for _, u in GameConfig.Upgrades do
-		if GameService.UpgradeLevel(data, u.Id) < u.Max then
+		if GameConfig.UpgradeUnlocked(u, data.Rebirths or 0) and GameService.UpgradeLevel(data, u.Id) < u.Max then
 			return false
 		end
 	end
@@ -1144,6 +1145,10 @@ function GameService.BuyUpgrade(player: Player, id: any): boolean
 	local u = GameConfig.UpgradeById(id)
 	local data = DataService.Get(player)
 	if not u or not data or busy[player] then
+		return false
+	end
+	if not GameConfig.UpgradeUnlocked(u, data.Rebirths or 0) then
+		Notify:FireClient(player, "error", string.format("%s unlocks at Rebirth %d", u.Name, u.RequiredRebirths))
 		return false
 	end
 	data.Upgrades = data.Upgrades or {}

@@ -9,7 +9,7 @@ best egg, rebirth when affordable) against the numbers in `GameConfig.luau`.
 - `final.py` – reports milestone timings for the shipped table, with and without 2x Cash (sim2 floor)
 - `sim3.py` – full-income model used for Act 2/3 tuning: sim2's player plus Frog Index (entries,
   mutated entries, milestones), Sanctuary trophies and luck, Landmarks, Runaway Pearls / Giant Mochi
-  Frog (scaled by a `catch` rate) and World Events. `python3 sim3.py` reports catch 0 / 0.35 / 0.7;
+  Frog (scaled by a `catch` rate), World Events and the Lucky Charm upgrade (`LUCK_UP`). `python3 sim3.py` reports catch 0 / 0.35 / 0.7;
   `sim3.fit(...)` refits a slice of the rebirth table to target run minutes
 
 Mirror any GameConfig balance change here before re-running.

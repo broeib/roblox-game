@@ -19,10 +19,7 @@ import sim
 
 PV = sim.PV
 MUT = sim.MUT  # (mult, hatch chance, merge chance)
-TABLE = [1e3, 85e3, 2e6, 220e6, 1.375e9, 4.5e9, 16.25e9, 25e9, 37.5e9, 50e9,
-         200e9, 225e9, 300e9, 525e9, 975e9, 1.75e12, 2.5e12, 4.75e12, 9.25e12, 15e12,
-         17.5e12, 27.5e12, 40e12, 62.5e12, 90e12, 125e12, 200e12, 300e12, 375e12, 425e12,
-         450e12]
+TABLE = [1000, 8.5e04, 2e06, 2.2e08, 1.375e09, 4.5e09, 1.625e10, 2.5e10, 3.75e10, 5e10, 2e11, 2.25e11, 3.25e11, 5.5e11, 1e12, 1.75e12, 2.75e12, 4.5e12, 1.5e13, 2e13, 3.5e13, 6.75e13, 1e14, 1.25e14, 2.75e14, 4e14, 7.75e14, 1e15, 1.5e15, 2e15, 3.5e15]
 SANCT_GATES = [1, 4, 8, 10, 14, 18, 22, 26, 30]
 SANCT_EARN = [0.04, 0.07, 0.12, 0.18, 0.28, 0.45]
 SANCT_LUCK = [0.02, 0.04, 0.07, 0.12, 0.20, 0.35]
@@ -30,6 +27,7 @@ SANCT_MUT_EARN = [1.0, 1.4, 2.0, 3.0]
 SANCT_MUT_LUCK = [1.0, 1.3, 1.8, 2.5]
 IDX_MS = [(10, .10, .10), (20, .20, .20), (35, .35, .35), (50, .55, .50), (75, .85, .75)]
 UP = [(150, 1.85, 50), (400, 3.5, 20)]  # Pearl Value, Frog Speed
+LUCK_UP = (25e9, 2.4, 10, 10, 0.05)  # Lucky Charm: BaseCost, Growth, Max, RequiredRebirths, luck per level
 
 BASE = dict(eggs=list(sim.EGGS), areas=dict(sim.AREAS), rb_table=TABLE, tail=1.2, rb_step=0.6,
             eff=0.65, quest=0.2, up_secs=60, catch=0.35, events=1.1, cash=1, hatch_secs=3, hours=60)
@@ -71,7 +69,7 @@ def run(seed, P):
     EGGS, AREAS = P["eggs"], P["areas"]
     sim.EGGS[:] = EGGS
     rng = random.Random(seed)
-    s = dict(t=0.0, coins=25, units=[(0, 0, 0)], R=0, bought=[0] * len(EGGS), up=[0, 0],
+    s = dict(t=0.0, coins=25, units=[(0, 0, 0)], R=0, bought=[0] * len(EGGS), up=[0, 0, 0],
              base={(0, 0)}, muts=set(), areas=set(), sanct=[])
     ms = {"runs": []}; runstart = 0
 
@@ -85,7 +83,8 @@ def run(seed, P):
             if total >= c: me, ml = e, l
         return 1 + 0.03 * len(s["base"]) + 0.02 * len(s["muts"]) + me, ml
     def luck():
-        return 1 + sum(sluck(u) for u in s["sanct"]) + idx()[1] + (0.15 if s["R"] >= 5 else 0)
+        charm = 1 + LU[4] * s["up"][2] if LU else 1
+        return (1 + sum(sluck(u) for u in s["sanct"]) + idx()[1] + (0.15 if s["R"] >= 5 else 0)) * charm
     def sell_bonus(): return max([1.0] + [AREAS[a][2] for a in s["areas"]])
     def interval(): return 2 * 0.93 ** s["up"][1] / (1.1 if s["R"] >= 10 else 1)
     def mult(sanct=None):
@@ -101,7 +100,11 @@ def run(seed, P):
         T = P["rb_table"]
         return T[s["R"]] if s["R"] < len(T) else T[-1] * P["tail"] ** (s["R"] - len(T) + 1)
     def price(e): return EGGS[e][1] * 1.2 ** s["bought"][e]
+    LU = P.get("luck_up", LUCK_UP)
     def upcost(i):
+        if i == 2:
+            if not LU or s["R"] < LU[3] or s["up"][2] >= LU[2]: return None
+            return LU[0] * LU[1] ** s["up"][2]
         b, g, mx = UP[i]; return None if s["up"][i] >= mx else b * g ** s["up"][i]
     def record(u):
         s["base"].add((u[0], u[1]))
@@ -151,7 +154,7 @@ def run(seed, P):
             ms[f"R{s['R']}"] = s["t"] / 60
             continue
         opts = []
-        for i in range(2):
+        for i in range(3):
             c = upcost(i)
             if c is not None and c <= I * P["up_secs"]: opts.append((c, "up", i))
         for a, info in AREAS.items():
@@ -173,7 +176,9 @@ def run(seed, P):
             s["t"] += max(1, (R - s["coins"]) / I); s["coins"] = R; continue
         if s["coins"] < c: s["t"] += (c - s["coins"]) / I; s["coins"] = c
         s["coins"] -= c
-        if kind == "up": s["up"][x] += 1
+        if kind == "up":
+            s["up"][x] += 1
+            if x == 2: ms.setdefault("charm", []).append(s["R"])
         elif kind == "area": s["areas"].add(x); ms.setdefault("area_" + x, s["t"] / 60)
         else:
             s["bought"][x] += 1
@@ -185,7 +190,7 @@ def run(seed, P):
             merge(L); try_pin()
             ms.setdefault("egg_" + EGGS[x][0], s["t"] / 60); s["t"] += P["hatch_secs"]
     ms["final_R"] = s["R"]; ms["up"] = tuple(s["up"]); ms["idx"] = len(s["base"]) + len(s["muts"])
-    ms["luck"] = luck(); ms["sanct"] = sorted(s["sanct"]); ms["inc"] = inc()
+    ms["luck"] = luck(); ms["charm_lv"] = s["up"][2]; ms["sanct"] = sorted(s["sanct"]); ms["inc"] = inc()
     return ms
 
 

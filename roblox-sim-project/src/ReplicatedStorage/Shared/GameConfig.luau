@@ -25,18 +25,19 @@ GameConfig.SellRadius = 8
 -- Rebirth 5 onward is 2.5x the original curve (2026-12-18): with Index bonuses and Runaway Pearls a
 -- perfect player reached R15 in ~4h.
 -- Rebirth 11 onward was refit on 2026-12-19 with tools/progression-sim/sim3.py, which models every
--- income source (Index, Sanctuary + luck, Landmarks, Runaway Pearls). Runs now rise from ~40 to ~100 min
--- for a typical player (35% of Runaway Pearls caught): R15 ~8h, R20 ~12h, R25 ~18h, R30 ~25h.
+-- income source (Index, Sanctuary + luck, Landmarks, Runaway Pearls, the Lucky Charm upgrade). Runs rise
+-- from ~40 to ~85 min for a typical player (35% of Runaway Pearls caught): R15 ~9h, R20 ~13h, R25 ~19.5h,
+-- R30 ~27.5h.
 GameConfig.RebirthCosts = {
 	1e3, 85e3, 2e6, 220e6, 1.375e9, 4.5e9, 16.25e9, 25e9, 37.5e9, 50e9,
-	200e9, 225e9, 300e9, 525e9, 975e9, 1.75e12, 2.5e12, 4.75e12, 9.25e12, 15e12,
-	17.5e12, 27.5e12,
+	200e9, 225e9, 325e9, 550e9, 1e12, 1.75e12, 2.75e12, 4.5e12, 15e12, 20e12,
+	35e12, 67.5e12,
 	-- Honey Hollow opens at Rebirth 22 (~2.2x income). These four runs use that egg.
-	40e12, 62.5e12, 90e12, 125e12,
+	100e12, 125e12, 275e12, 400e12,
 	-- Mist Atoll opens at Rebirth 26, another ~2.2x. The last of these buys Rebirth 30.
-	200e12, 300e12, 375e12, 425e12,
+	775e12, 1e15, 1.5e15, 2e15,
 	-- Starfruit Grove opens at Rebirth 30. This is the first run on that egg.
-	450e12,
+	3.5e15,
 }
 GameConfig.RebirthCostTail = 1.2 -- growth per rebirth after the table ends (runs keep growing ~10% each)
 GameConfig.RebirthBaseCost = GameConfig.RebirthCosts[1]
@@ -51,7 +52,7 @@ GameConfig.RebirthMilestones = {
 	[5] = "+15% Permanent Mutation Luck",
 	[6] = "Rainbow Egg",
 	[8] = "Sanctuary Slot #3",
-	[10] = "+1 Plot Pad + Petal Grove + Sanctuary Slot #4",
+	[10] = "+1 Plot Pad + Petal Grove + Sanctuary Slot #4 + Lucky Charm",
 	[14] = "Coral Shelf + Sanctuary Slot #5",
 	[18] = "Aurora Reach + Sanctuary Slot #6",
 	[22] = "Honey Hollow + Sanctuary Slot #7",
@@ -707,7 +708,14 @@ GameConfig.Upgrades = {
 	{ Id = "Drops", Name = "Frog Speed", Icon = ">>", Desc = "Frogs drop pearls faster", Max = 20, BaseCost = 400, Growth = 3.5, Color = Color3.fromRGB(110, 220, 120) },
 	{ Id = "Range", Name = "Collect Range", Icon = "O", Desc = "Grab pearls from further away", Max = 15, BaseCost = 150, Growth = 3.5, Color = Color3.fromRGB(120, 190, 255) },
 	{ Id = "Speed", Name = "Walk Speed", Icon = "~", Desc = "Run faster", Max = 12, BaseCost = 150, Growth = 4.2, Color = Color3.fromRGB(255, 140, 190) },
+	-- Act 2/3 sink: one level about every two Rebirths from R10, maxed near R30 (tools/progression-sim/sim3.py).
+	{ Id = "Luck", Name = "Lucky Charm", Icon = "%", Desc = "+5% Luck per level", Max = 10, BaseCost = 25e9, Growth = 2.4, Color = Color3.fromRGB(120, 230, 150), RequiredRebirths = 10 },
 }
+
+-- Rebirths needed before an upgrade can be bought (most are open from the start).
+function GameConfig.UpgradeUnlocked(u: any, rebirths: number): boolean
+	return rebirths >= (u.RequiredRebirths or 0)
+end
 
 function GameConfig.UpgradeById(id: string): any
 	for _, u in GameConfig.Upgrades do
@@ -742,6 +750,8 @@ function GameConfig.UpgradeEffect(id: string, level: number): number
 		return GameConfig.CollectRadius + 1.5 * level -- studs
 	elseif id == "Speed" then
 		return 16 + 2 * level -- WalkSpeed
+	elseif id == "Luck" then
+		return 1 + 0.05 * level -- Luck multiplier (tier odds + mutations)
 	end
 	return 0
 end
