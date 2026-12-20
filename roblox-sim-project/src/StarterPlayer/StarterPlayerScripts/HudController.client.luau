@@ -74,6 +74,7 @@ local UPGRADE_ICONS: { [string]: string } = {
 	Drops = "rbxassetid://122659274270910",
 	Range = "rbxassetid://106345816472536",
 	Speed = "rbxassetid://113071146800619",
+	Luck = "rbxassetid://76606016382169",
 }
 local EGG_BUTTON_COLORS = {
 	PINK,
